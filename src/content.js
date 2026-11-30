@@ -13,6 +13,10 @@
   let storageKey = null;
   let panel = null;
   let queue = Promise.resolve();
+  // 選牌輔助（src/assist.js）：assistMode 由 inject.js 判斷，assistStats 是 API 的卡片統計
+  const Assist = globalThis.AgrAssist || null;
+  let assistMode = null; // { allowed, reason }
+  let assistStats = null; // { stats: {id: {...}}, meta, fetchedAt }
 
   const emptyState = () => ({
     version: 2,
@@ -228,6 +232,7 @@
     });
     if (s.draftTotal != null) state.draftTotal = s.draftTotal;
     if (s.draftQuota) state.pickQuota = s.draftQuota;
+    if (Array.isArray(s.actions) && s.actions.length) state.actions = s.actions;
     for (const c of s.playerCards) {
       remember(c);
       if (c.location === 'inPlay' && c.pId) state.played[c.id] = c.pId;
@@ -351,6 +356,12 @@
     .seen { box-shadow: inset 0 0 0 1px #3a7d44; }
     .empty { color: #9b8a70; font-style: italic; }
     .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+    table.heat { width: 100%; border-collapse: collapse; margin-top: 2px; font-variant-numeric: tabular-nums; }
+    table.heat th, table.heat td { padding: 1px 3px; text-align: right; border-bottom: 1px solid #efe4cc; }
+    table.heat td.an { text-align: left; white-space: nowrap; }
+    table.heat td.tot { font-weight: bold; color: #b02e1f; }
+    table.heat td.me { color: #2f5d8a; }
+    table.heat th .dot { margin: 0; }
   `;
 
   // Status badges in a card's top-right corner.
@@ -570,6 +581,112 @@
     );
   };
 
+  // ---------- 選牌輔助 ----------
+
+  const ASSIST_OFF = {
+    arena: '競技場對局中停用',
+    ranked: '排名賽中停用',
+    unknown: '無法確認牌桌類型，未啟用',
+  };
+  const assistOn = () => !!(Assist && assistMode && assistMode.allowed);
+  const pct = (x) => (x == null ? '–' : `${Math.round(x * 100)}%`);
+  const actionName = (a) => a.zh || a.name || a.id;
+
+  // 每張卡對誰、以什麼確定程度算進熱度
+  const heatContributions = (holdings) => {
+    const out = [];
+    for (const [id, pid] of Object.entries(state.played)) out.push({ cardId: id, pid, status: pid === state.myId ? 'mine' : 'played' });
+    for (const [pid, ids] of Object.entries(holdings.certain)) for (const id of ids) out.push({ cardId: id, pid, status: 'certain' });
+    for (const [pid, ids] of Object.entries(holdings.guessed)) for (const id of ids) out.push({ cardId: id, pid, status: 'guessed' });
+    for (const [pid, list] of Object.entries(holdings.possible)) for (const { id } of list) out.push({ cardId: id, pid, status: 'possible' });
+    for (const id of state.mine) if (!state.played[id]) out.push({ cardId: id, pid: state.myId, status: 'mine' });
+    return out;
+  };
+
+  const descOf = (id) =>
+    (state.cardData[id] && state.cardData[id].desc) || (assistStats && assistStats.stats[id] && assistStats.stats[id].descEn) || [];
+
+  const computeAssist = (holdings) => {
+    if (!assistOn() || !(state.actions || []).length) return null;
+    return Assist.computeHeat({ actions: state.actions, contributions: heatContributions(holdings), descOf, myId: state.myId });
+  };
+
+  const STATUS_LABEL = { played: '已打出', certain: '確定', guessed: '猜測', possible: '可能', mine: '' };
+  const cardName = (id) => (state.cards[id] && state.cards[id].name) || (assistStats && assistStats.stats[id] && assistStats.stats[id].zh) || id;
+
+  const pushAssist = (heat) => {
+    if (!assistOn()) {
+      window.postMessage({ source: SOURCE, kind: 'assist', payload: { enabled: false } }, window.location.origin);
+      return;
+    }
+    const heatSpec = {};
+    if (heat) {
+      const max = Math.max(1, ...Object.values(heat).map((h) => h.total));
+      for (const a of state.actions || []) {
+        const h = heat[a.id];
+        if (!h || (!h.total && !h.mine)) continue;
+        const r = h.total / max;
+        const level = !h.total ? 'mine-only' : r >= 0.75 ? 'h3' : r >= 0.45 ? 'h2' : 'h1';
+        const lines = [conv(`${actionName(a)}：對手熱度 ${h.total.toFixed(1)}`)];
+        for (const pid of Object.keys(h.byPlayer).sort((x, y) => h.byPlayer[y] - h.byPlayer[x])) {
+          const cards = h.cards.filter((c) => c.pid === pid).map((c) => `${cardName(c.cardId)}（${conv(STATUS_LABEL[c.status])}）`);
+          lines.push(`${pname(pid)} ${h.byPlayer[pid].toFixed(1)}：${cards.join('、')}`);
+        }
+        if (h.mine) lines.push(conv(`我 ${h.mine.toFixed(1)}：`) + h.cards.filter((c) => c.pid === state.myId).map((c) => cardName(c.cardId)).join('、'));
+        heatSpec[a.id] = { text: h.total ? h.total.toFixed(1) : conv('我'), mine: h.total && h.mine ? h.mine.toFixed(1) : '', level, tip: lines.join('\n') };
+      }
+    }
+    // 卡片統計：眼前的牌包與我的手牌
+    const statSpec = {};
+    if (assistStats) {
+      for (const id of [...state.currentPile, ...state.mine]) {
+        const s = assistStats.stats[id];
+        if (!s) continue;
+        const level = s.vPct == null ? 's-mid' : s.vPct >= 0.75 ? 's-high' : s.vPct >= 0.4 ? 's-mid' : 's-low';
+        statSpec[id] = {
+          text: conv(`選${pct(s.vPct)} 打${pct(s.playRate)}`),
+          level,
+          tip: conv(
+            `競技場頂尖玩家統計\n選牌價值：${pct(s.vPct)}（同類卡中的百分位）\n打出率：${pct(s.playRate)}` +
+              `${s.points ? `\n直接得分：${s.points} 分` : ''}${s.round ? `\n平均第 ${s.round} 回合打出` : ''}\n樣本：出現 ${s.vSeen || 0} 次`
+          ),
+        };
+      }
+    }
+    window.postMessage({ source: SOURCE, kind: 'assist', payload: { enabled: true, heat: heatSpec, stats: statSpec } }, window.location.origin);
+  };
+
+  // 面板：行動格熱度表（每位對手一欄，加總、我）
+  const heatTableHtml = (heat) => {
+    if (!heat) return '';
+    const opps = (state.playerOrder.length ? state.playerOrder : Object.keys(state.players)).filter((p) => p !== state.myId);
+    const rows = (state.actions || [])
+      .map((a) => ({ a, h: heat[a.id] }))
+      .filter(({ h }) => h && (h.total || h.mine))
+      .sort((x, y) => y.h.total - x.h.total || y.h.mine - x.h.mine);
+    if (!rows.length) return `<h4>行動格熱度</h4><div class="empty">還沒有資料</div>`;
+    const dot = (pid) => `<span class="dot" style="background:#${esc((state.players[pid] || {}).color || '999')}" title="${esc(pname(pid))}"></span>`;
+    const n = (x) => (x ? x.toFixed(1) : '');
+    return `<h4>行動格熱度（對手需要的程度）</h4>
+      <table class="heat"><thead><tr><th></th>${opps.map((p) => `<th>${dot(p)}</th>`).join('')}<th>總</th><th>我</th></tr></thead><tbody>
+      ${rows
+        .map(
+          ({ a, h }) =>
+            `<tr><td class="an">${esc(actionName(a))}</td>${opps.map((p) => `<td>${n(h.byPlayer[p])}</td>`).join('')}<td class="tot">${n(
+              h.total
+            )}</td><td class="me">${n(h.mine)}</td></tr>`
+        )
+        .join('')}</tbody></table>
+      <div class="meta">權重：已打出 1、確定 0.7、可能 0.3；滑鼠移到版圖上的數字看是哪些卡</div>`;
+  };
+
+  const assistNoteHtml = () => {
+    if (!Assist || !assistMode) return '';
+    if (!assistMode.allowed) return `<div class="meta">🔒 選牌輔助：${esc(ASSIST_OFF[assistMode.reason] || ASSIST_OFF.unknown)}（只在重播、朋友局、不計分局啟用）</div>`;
+    if (!assistStats) return `<div class="meta">選牌輔助：卡片統計載入中或無法連線</div>`;
+    return '';
+  };
+
   const render = () => {
     if (!panel || !state) return;
     const body = panel.querySelector('.body');
@@ -579,6 +696,8 @@
     const holdings = computeHoldings();
     const { certain, possible, discarded } = holdings;
     pushGhosts(holdings);
+    const heat = computeAssist(holdings);
+    if (Assist) pushAssist(heat);
 
     const playersHtml = order
       .map((pid) => {
@@ -629,6 +748,8 @@
     body.innerHTML = `
       <div class="meta">牌桌 #${esc(state.tableId)} · ${draftStatus} · 看過 ${state.seen.length} 張</div>
       ${notes.map((n) => `<div class="meta">⚠ ${esc(n)}</div>`).join('')}
+      ${assistNoteHtml()}
+      ${heatTableHtml(heat)}
       <div class="legend">
         <span><i class="badge b-played">${BADGE.played}</i>已打出</span>
         <span><i class="badge b-certain">${BADGE.certain}</i>確定在手上</span>
@@ -850,6 +971,10 @@
       // From the ✎ buttons on the board overlay (inject.js).
       if (!state) return;
       setGuess(payload.id, payload.pid || null);
+    } else if (kind === 'assistMode') {
+      assistMode = payload;
+      if (assistOn() && !assistStats) assistStats = await Assist.loadCardStats(ext);
+      if (!state) return;
     }
     if (state) pruneGuesses().forEach(showToast);
     save();
@@ -870,7 +995,7 @@
 
   window.addEventListener('message', (e) => {
     if (e.source !== window || !e.data || e.data.source !== SOURCE) return;
-    if (!['snapshot', 'notif', 'cardData', 'guess'].includes(e.data.kind)) return;
+    if (!['snapshot', 'notif', 'cardData', 'guess', 'assistMode'].includes(e.data.kind)) return;
     queue = queue.then(() => handle(e.data)).catch((err) => console.warn('[agr-rec] handler error', err));
   });
 })();

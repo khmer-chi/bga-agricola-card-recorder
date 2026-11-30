@@ -19,6 +19,7 @@ BGA（Board Game Arena）農家樂的瀏覽器擴充功能（Chrome MV3，另有
 | `manifest.json` | Chrome 版 |
 | `manifest.firefox.json` | Firefox 版（128+，`world: "MAIN"`），`scripts/build-firefox.sh` 組到 `dist/` 並打包 |
 | `src/inject.js` | 頁面 MAIN world：讀 `gameui`、攔截通知、傳完整卡牌資料、在農場上畫推測牌 / 輪次標籤 / ✎ 按鈕 |
+| `src/assist.js` | 選牌輔助的純計算：行動格名稱 / 別名對應、熱度、卡片統計 API（`agricola-bga.taiwan.im/api/v1/cards`，快取 12 小時）。載入在 content.js 之前，掛在 `globalThis.AgrAssist`；不存在時 content.js 照舊運作（離線測試就是這樣跑的） |
 | `src/content.js` | isolated world：記牌狀態、推論、存檔（`chrome.storage.local`）、浮動面板（shadow DOM）、簡繁轉換 |
 | `src/background.js` | 只在 Chrome「載入未封裝項目」時有用：偵測檔案變動，自動重新載入擴充功能並重整 BGA 分頁 |
 | `tests/` | 離線測試，見下方 |
@@ -43,6 +44,14 @@ BGA（Board Game Arena）農家樂的瀏覽器擴充功能（Chrome MV3，另有
 - `#player-boards`、`#player-boards-left-column` 是 `pointer-events: none`，放在裡面的東西要自己設回 `auto`。
 - 重播的 `window.g_gamelogs` 有**所有玩家的私人頻道**（`/player/p<id>`），可以當輪抽的正確答案。
 
+## 選牌輔助
+
+- **啟用條件**（inject.js `detectAssistMode`）：網址是 `/archive/`（重播的 iframe 是 `/archive/archive/frame.html`）或有 `gameui.archive_uuid` → 啟用；否則打 `/table/table/tableinfos.html?id=`（帶 `bgaConfig.requestToken`），`options['201'].value`：`2` 競技場 → 停用；`unranked == 1` 或 `201 == 1`（友好模式）→ 啟用；其他（計分局）→ 停用；失敗 → 停用。**排名賽不要放寬這個條件。**
+- 行動格：`gamedatas.cards` 裡 id 以 `Action` 開頭的就是全部行動格（含還沒翻開的回合卡），DOM 元素 id 相同（`.action-card-holder`）。同名可能有兩個（`ActionLessons`、`ActionLessons4`）。
+- 卡片效果文字（英文 `desc`）用 `__Farmland__` 標行動格或動作；動作類的對應在 `assist.js` 的 `ALIASES`。
+- 輪抽牌包的卡在 `#draft-container`，元素 id 就是卡片 id。
+- 訊息：inject → content `assistMode`；content → inject `assist`（`{enabled, heat: {actionId: {text, level, tip, mine}}, stats: {cardId: {text, level, tip}}}`）。
+
 ## 推論規則
 
 - **候選範圍**：我在第 t 輪傳出的牌，第 k 位下家在第 t+k 輪才會看到。候選是下家 1…k，k = min(玩家數 − 1, 總輪數 − t)。牌堆傳回來時少了的牌一定被拿走了（returned）；沒傳回來的也可能被棄。
@@ -55,7 +64,7 @@ BGA（Board Game Arena）農家樂的瀏覽器擴充功能（Chrome MV3，另有
 ## 測試
 
 ```sh
-npm test            # 重播回放（含猜對 / 猜錯 / 傳下家卡的情境）＋ 隨機模擬
+npm test            # 重播回放（含猜對 / 猜錯 / 傳下家卡的情境）＋ 隨機模擬 ＋ 選牌輔助
 npm run test:panel  # 需要先 npm install（jsdom）：在真 DOM 裡跑面板與簡繁切換
 ```
 

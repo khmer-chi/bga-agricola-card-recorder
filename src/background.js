@@ -2,7 +2,7 @@
 // extension and then the open BGA tables so the new content scripts take effect.
 // Only active for unpacked ("development") installs.
 
-const FILES = ['manifest.json', 'src/background.js', 'src/inject.js', 'src/content.js'];
+const FILES = ['manifest.json', 'src/background.js', 'src/inject.js', 'src/assist.js', 'src/content.js'];
 const BGA_TABS = ['https://boardgamearena.com/*', 'https://*.boardgamearena.com/*'];
 
 // Unpacked extensions serve their files straight from disk, so this sees edits immediately.

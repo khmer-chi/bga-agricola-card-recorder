@@ -83,7 +83,100 @@
       draftTotal: d.draftTotalTurns != null ? Number(d.draftTotalTurns) : null,
       // e.g. { occupation: 1, minor: 1 }: how many of each type a player takes per draft turn
       draftQuota: (d.gamestate && d.gamestate.args && d.gamestate.args.type) || null,
+      // Every action space of this game (incl. round cards not revealed yet), for the heat map.
+      actions: Object.values(d.cards || {})
+        .filter((c) => c && typeof c.id === 'string' && /^Action/.test(c.id))
+        .map((c) => ({ id: c.id, name: c.name || c.id, zh: tr(c.name || c.id) })),
     };
+  };
+
+  // ---------- 選牌輔助：只在重播、朋友局、不計分局啟用 ----------
+  // 排名賽與競技場的進行中對局一律停用（BGA 不允許對局中使用外部輔助）。判斷不出來時也停用。
+  const detectAssistMode = async (g) => {
+    if (/^\/archive\//.test(window.location.pathname) || g.archive_uuid) return { allowed: true, reason: 'replay' };
+    try {
+      const token = (window.bgaConfig && window.bgaConfig.requestToken) || '';
+      const res = await fetch(`/table/table/tableinfos.html?id=${encodeURIComponent(g.table_id)}`, {
+        headers: { 'x-request-token': token, 'x-requested-with': 'XMLHttpRequest' },
+        credentials: 'include',
+      });
+      const j = await res.json();
+      if (!j || Number(j.status) !== 1 || !j.data) return { allowed: false, reason: 'unknown' };
+      const mode = String((j.data.options && j.data.options['201'] && j.data.options['201'].value) ?? '');
+      if (mode === '2') return { allowed: false, reason: 'arena' };
+      if (String(j.data.unranked) === '1') return { allowed: true, reason: 'unranked' };
+      if (mode === '1') return { allowed: true, reason: 'friendly' };
+      return { allowed: false, reason: 'ranked' };
+    } catch (e) {
+      return { allowed: false, reason: 'unknown' };
+    }
+  };
+
+  const ASSIST_STYLE = `
+    .agr-heat { position: absolute; top: 2px; left: 2px; z-index: 6; min-width: 22px; padding: 0 5px; border-radius: 9px;
+      font: bold 12px/18px sans-serif; text-align: center; color: #fff; background: #8a7a5c; box-shadow: 0 1px 3px rgba(0,0,0,.45);
+      pointer-events: auto; cursor: help; white-space: nowrap; }
+    .agr-heat.h1 { background: #c9952b; color: #2b1d05; }
+    .agr-heat.h2 { background: #d9682b; }
+    .agr-heat.h3 { background: #b02e1f; }
+    .agr-heat.mine-only { background: #2f5d8a; }
+    .agr-heat .agr-heat-mine { margin-left: 4px; padding: 0 4px; border-radius: 7px; background: #2f5d8a; color: #fff; font-size: 11px; }
+    .agr-stat { position: absolute; left: 50%; bottom: -10px; transform: translateX(-50%); z-index: 6; padding: 0 6px; border-radius: 8px;
+      font: bold 11px/17px sans-serif; white-space: nowrap; color: #fff; background: #6b6b6b; box-shadow: 0 1px 3px rgba(0,0,0,.4);
+      pointer-events: auto; cursor: help; }
+    .agr-stat.s-high { background: #3a7d44; }
+    .agr-stat.s-mid { background: #8a7a5c; }
+    .agr-stat.s-low { background: #9b5a4a; }
+    .agr-stat-host { position: relative; }
+  `;
+  let assistSpec = null; // { heat: {actionId: {text, level, tip, mine}}, stats: {cardId: {text, level, tip}} }
+
+  const applyAssist = () => {
+    if (!document.getElementById('agr-assist-style')) {
+      const st = document.createElement('style');
+      st.id = 'agr-assist-style';
+      st.textContent = ASSIST_STYLE;
+      document.head.appendChild(st);
+    }
+    const heat = (assistSpec && assistSpec.heat) || {};
+    const stats = (assistSpec && assistSpec.stats) || {};
+    for (const el of document.querySelectorAll('.agr-heat')) {
+      const host = el.parentElement;
+      if (!host || !heat[host.id]) el.remove();
+    }
+    for (const el of document.querySelectorAll('.agr-stat')) {
+      const host = el.parentElement;
+      if (!host || !stats[host.id]) el.remove();
+    }
+    for (const [id, h] of Object.entries(heat)) {
+      const host = document.getElementById(id);
+      if (!host) continue; // round card not revealed yet: panel only
+      if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+      let el = host.querySelector(':scope > .agr-heat');
+      if (!el) {
+        el = document.createElement('div');
+        el.className = 'agr-heat';
+        host.appendChild(el);
+      }
+      el.className = `agr-heat ${h.level}`;
+      el.innerHTML = `${esc(h.text)}${h.mine ? `<span class="agr-heat-mine">${esc(h.mine)}</span>` : ''}`;
+      el.title = h.tip;
+    }
+    for (const [id, s] of Object.entries(stats)) {
+      for (const host of document.querySelectorAll(`[id="${CSS.escape(id)}"]`)) {
+        if (!host.closest('#draft-container, #hand-container')) continue;
+        host.classList.add('agr-stat-host');
+        let el = host.querySelector(':scope > .agr-stat');
+        if (!el) {
+          el = document.createElement('div');
+          el.className = 'agr-stat';
+          host.appendChild(el);
+        }
+        el.className = `agr-stat ${s.level}`;
+        el.textContent = s.text;
+        el.title = s.tip;
+      }
+    }
   };
 
   const slimArgs = (args) => {
@@ -365,6 +458,7 @@
     setInterval(() => {
       if (ghostCount() && document.querySelectorAll('.agr-ghost').length === 0) renderGhosts(g);
       applyPlayedTags();
+      if (assistSpec) applyAssist(); // BGA re-renders draft piles and hands
     }, 2000);
 
   let tries = 0;
@@ -377,10 +471,15 @@
       post('snapshot', snapshot(g));
       postCardData([g.gamedatas.playerCards, g.gamedatas.players[g.player_id] && g.gamedatas.players[g.player_id].hand, g.gamedatas.draft]);
       keepGhosts(g);
+      detectAssistMode(g).then((mode) => post('assistMode', mode));
       window.addEventListener('message', (e) => {
         if (e.source !== window || !e.data || e.data.source !== SOURCE) return;
         // Let content.js ask for a fresh snapshot (e.g. after a manual resync).
         if (e.data.kind === 'requestSnapshot') post('snapshot', snapshot(g));
+        if (e.data.kind === 'assist') {
+          assistSpec = e.data.payload && e.data.payload.enabled ? e.data.payload : null;
+          applyAssist();
+        }
         if (e.data.kind === 'ghosts') {
           const next = { byPlayer: e.data.payload.byPlayer || {}, pool: e.data.payload.pool || [], title: e.data.payload.poolTitle || '' };
           const unchanged = JSON.stringify(next) === JSON.stringify({ byPlayer: ghostSpec, pool: poolSpec, title: poolTitle });
