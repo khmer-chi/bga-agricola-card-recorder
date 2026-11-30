@@ -90,6 +90,10 @@ const famHeat = A.computeHeat({ actions, myId: 'me', descOf: () => [], contribut
 assert.deepStrictEqual(famHeat.ActionWishChildren.byPlayer, { p1: 1 });
 assert.deepStrictEqual(famHeat.ActionUrgentWishChildren.byPlayer, { p1: 1, p2: 1 });
 assert.strictEqual(famHeat.ActionWishChildren.mine, 1);
+// 現況不算迫切生育（前期人人都符合），自然生育照算
+const famNow = A.computeHeat({ actions, myId: 'me', descOf: () => [], contributions: demands, scope: 'now' });
+assert.strictEqual(famNow.ActionUrgentWishChildren.total, 0, '現況不算迫切生育');
+assert.deepStrictEqual(famNow.ActionWishChildren.byPlayer, { p1: 1 }, '現況照算自然生育');
 assert.match(famHeat.ActionWishChildren.cards.find((c) => c.pid === 'p1').label, /房間 3 > 家人 2/);
 
 // ---------- 組合 ----------

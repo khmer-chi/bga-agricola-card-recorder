@@ -48,7 +48,7 @@ BGA（Board Game Arena）農家樂的瀏覽器擴充功能（Chrome MV3，另有
 
 - **啟用條件**（inject.js `detectAssistMode`）：網址是 `/archive/`（重播的 iframe 是 `/archive/archive/frame.html`）或有 `gameui.archive_uuid` → 啟用；否則打 `/table/table/tableinfos.html?id=`（帶 `bgaConfig.requestToken`），`options['201'].value`：`2` 競技場 → 停用；`unranked == 1` 或 `201 == 1`（友好模式）→ 啟用；其他（計分局）→ 停用；失敗 → 停用。**排名賽不要放寬這個條件。**
 - 行動格：`gamedatas.cards` 是 `{ visible: [...], help: [...] }`，visible = 已在版圖上的，help = 還沒翻開的回合卡（`location: "turn_N"`），兩個加起來就是全部行動格（4 人局 30 個），由 inject.js `actionSpaces()` 讀出（`tests/inject-test.js` 有測）。DOM 元素 id 相同（`.action-card-holder`）。同名可能有兩個（`ActionLessons`、`ActionLessons4`）。熱度徽章 `z-index` 要大於 BGA `.action-card` 的 10，不然會被蓋住。
-- 熱度兩種模式（`assist.js` `computeHeat` 的 `scope`）：`now` 現況只算 `NOW_STATUSES`（對手 `played`、我 `minePlayed`、農場 `state`）；`all` 大局全算。content.js 兩種都算，版圖徽章用面板選的 `heatMode`（localStorage `agr-rec-heat`，預設 now）。
+- 熱度兩種模式（`assist.js` `computeHeat` 的 `scope`）：`now` 現況只算 `NOW_STATUSES`（對手 `played`、我 `minePlayed`、農場 `state` = 可自然生育；迫切生育是 `stateUrgent`，只進大局）；`all` 大局全算。content.js 兩種都算，版圖徽章用面板選的 `heatMode`（localStorage `agr-rec-heat`，預設 now）。
 - 卡片效果文字（英文 `desc`）用 `__Farmland__` 標行動格或動作；動作類的對應在 `assist.js` 的 `ALIASES`。
 - 農場狀態從畫面讀（`gamedatas.meeples` 不會隨遊戲更新）：還沒出生的家人在 `#reserve_<pid>_farmer`，家人數 = 5 − 數量；房間是 `#board-<pid>` 裡的 `meeple-roomWood/Clay/Stone`。inject.js 每 2 秒讀一次，有變才送 `boardState`。生育條件在 `assist.js` 的 `stateDemands`。
 - 輪抽牌包的卡在 `#draft-container`，元素 id 就是卡片 id。

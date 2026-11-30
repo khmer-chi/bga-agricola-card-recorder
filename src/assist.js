@@ -9,9 +9,10 @@
   const CACHE_TTL = 12 * 60 * 60 * 1000;
 
   // 熱度權重：對手已打出的卡最確定，推論出的手牌依確定程度遞減；state = 農場狀態造成的需求
-  const WEIGHT = { played: 1, certain: 0.7, guessed: 0.7, possible: 0.3, mine: 1, minePlayed: 1, state: 1 };
+  const WEIGHT = { played: 1, certain: 0.7, guessed: 0.7, possible: 0.3, mine: 1, minePlayed: 1, state: 1, stateUrgent: 1 };
   // 兩種熱度：
-  //  - now（現況）：只算已經打出的卡與農場狀態 → 這格現在就有人要
+  //  - now（現況）：只算已經打出的卡與農場狀態（可自然生育）→ 這格現在就有人要
+  //    迫切生育（家人 < 5）前期人人都符合，放在現況只是固定雜訊，所以只算進大局（stateUrgent）
   //  - all（大局）：再加上推論出的手牌（確定 / 猜測 / 可能）與我手上還沒打的牌
   const NOW_STATUSES = new Set(['played', 'minePlayed', 'state']);
   const MAX_FAMILY = 5;
@@ -30,7 +31,7 @@
       if (s.rooms > s.family) {
         out.push({ pid, status: 'state', actionNames: ['Wish for Children'], label: `可生育（房間 ${s.rooms} > 家人 ${s.family}）` });
       }
-      out.push({ pid, status: 'state', actionNames: ['Urgent Wish for Children'], label: `可迫切生育（家人 ${s.family} < ${MAX_FAMILY}）` });
+      out.push({ pid, status: 'stateUrgent', actionNames: ['Urgent Wish for Children'], label: `可迫切生育（家人 ${s.family} < ${MAX_FAMILY}）` });
     }
     return out;
   };

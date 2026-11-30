@@ -633,7 +633,7 @@
     return { now: Assist.computeHeat({ ...args, scope: 'now' }), all: Assist.computeHeat({ ...args, scope: 'all' }) };
   };
 
-  const STATUS_LABEL = { played: '已打出', certain: '確定', guessed: '猜測', possible: '可能', mine: '手上', minePlayed: '已打出', state: '' };
+  const STATUS_LABEL = { played: '已打出', certain: '確定', guessed: '猜測', possible: '可能', mine: '手上', minePlayed: '已打出', state: '', stateUrgent: '' };
   const cardName = (id) => (state.cards[id] && state.cards[id].name) || (assistStats && assistStats.stats[id] && assistStats.stats[id].zh) || id;
   // 熱度來源的說明：卡片（附確定程度）或農場狀態（例如「可生育」）
   const sourceLabel = (c) =>
@@ -767,7 +767,7 @@
             )}</td><td class="${cls('all')}">${n(all.total)}</td><td class="me">${n(h.mine)}</td></tr>`
         )
         .join('')}</tbody></table>
-      <div class="meta">現況：只算已打出的卡（1）與農場狀態（例如可生育，1）。大局：再加上推論的手牌，確定 / 猜測 0.7、可能 0.3。對手各欄與「我」依目前選的模式；版圖上的數字也是。滑鼠移到版圖上的數字看是哪些卡</div>`;
+      <div class="meta">現況：只算已打出的卡（1）與可自然生育的農場狀態（1）。大局：再加上推論的手牌（確定 / 猜測 0.7、可能 0.3）與可迫切生育（1）。對手各欄與「我」依目前選的模式；版圖上的數字也是。滑鼠移到版圖上的數字看是哪些卡</div>`;
   };
 
   const assistNoteHtml = () => {
@@ -1053,10 +1053,13 @@
 
   const handle = async ({ kind, payload }) => {
     if (kind === 'snapshot') {
-      const key = `agr:${payload.tableId}:${payload.myId}`;
+      // A replay always starts again from move 1 and re-sends every notif, so it starts from a
+      // clean state: loading the save would give the whole final hand from the first pick on.
+      // Its own key, so it never overwrites the record of the live game at the same table.
+      const key = `agr:${payload.tableId}:${payload.myId}${payload.isReplay ? ':replay' : ''}`;
       if (key !== storageKey) {
         storageKey = key;
-        const saved = await load(key);
+        const saved = payload.isReplay ? null : await load(key);
         // Older saves have an incompatible draft model; start fresh rather than misreport.
         state = Object.assign(emptyState(), saved && saved.version === emptyState().version ? saved : null);
       }
