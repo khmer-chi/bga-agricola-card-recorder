@@ -360,7 +360,12 @@
     table.heat { width: 100%; border-collapse: collapse; margin-top: 2px; font-variant-numeric: tabular-nums; }
     table.heat th, table.heat td { padding: 1px 3px; text-align: right; border-bottom: 1px solid #efe4cc; }
     table.heat td.an { text-align: left; white-space: nowrap; }
-    table.heat td.tot { font-weight: bold; color: #b02e1f; }
+    table.heat .tot { font-weight: bold; color: #b02e1f; }
+    table.heat .alt { color: #9b8a70; }
+    .heat-switch { float: right; }
+    .heat-switch button { font: inherit; font-size: 11px; padding: 0 6px; margin-left: 2px; border: 1px solid #c9b58e; border-radius: 8px;
+      background: #fff8ea; color: #6b5a3c; cursor: pointer; }
+    .heat-switch button.on { background: #b02e1f; border-color: #b02e1f; color: #fff; }
     table.heat td.me { color: #2f5d8a; }
     table.heat th .dot { margin: 0; }
   `;
@@ -596,7 +601,7 @@
   // 每張卡對誰、以什麼確定程度算進熱度
   const heatContributions = (holdings) => {
     const out = [];
-    for (const [id, pid] of Object.entries(state.played)) out.push({ cardId: id, pid, status: pid === state.myId ? 'mine' : 'played' });
+    for (const [id, pid] of Object.entries(state.played)) out.push({ cardId: id, pid, status: pid === state.myId ? 'minePlayed' : 'played' });
     for (const [pid, ids] of Object.entries(holdings.certain)) for (const id of ids) out.push({ cardId: id, pid, status: 'certain' });
     for (const [pid, ids] of Object.entries(holdings.guessed)) for (const id of ids) out.push({ cardId: id, pid, status: 'guessed' });
     for (const [pid, list] of Object.entries(holdings.possible)) for (const { id } of list) out.push({ cardId: id, pid, status: 'possible' });
@@ -609,18 +614,31 @@
   const descOf = (id) =>
     (state.cardData[id] && state.cardData[id].desc) || (assistStats && assistStats.stats[id] && assistStats.stats[id].descEn) || [];
 
+  // 熱度模式：now = 現況（只算已打出 + 農場狀態），all = 大局（再加推論的手牌）。版圖徽章顯示選中的那種。
+  const HEAT_MODES = { now: '現況', all: '大局' };
+  let heatMode = (() => {
+    try {
+      return localStorage.getItem('agr-rec-heat') === 'all' ? 'all' : 'now';
+    } catch (e) {
+      return 'now';
+    }
+  })();
+
+  // 回傳 { now, all } 兩種熱度
   const computeAssist = (holdings) => {
     if (!assistOn() || !(state.actions || []).length) return null;
-    return Assist.computeHeat({ actions: state.actions, contributions: heatContributions(holdings), descOf, myId: state.myId });
+    const args = { actions: state.actions, contributions: heatContributions(holdings), descOf, myId: state.myId };
+    return { now: Assist.computeHeat({ ...args, scope: 'now' }), all: Assist.computeHeat({ ...args, scope: 'all' }) };
   };
 
-  const STATUS_LABEL = { played: '已打出', certain: '確定', guessed: '猜測', possible: '可能', mine: '', state: '' };
+  const STATUS_LABEL = { played: '已打出', certain: '確定', guessed: '猜測', possible: '可能', mine: '手上', minePlayed: '已打出', state: '' };
   const cardName = (id) => (state.cards[id] && state.cards[id].name) || (assistStats && assistStats.stats[id] && assistStats.stats[id].zh) || id;
   // 熱度來源的說明：卡片（附確定程度）或農場狀態（例如「可生育」）
   const sourceLabel = (c) =>
     c.cardId ? `${cardName(c.cardId)}${STATUS_LABEL[c.status] ? `（${conv(STATUS_LABEL[c.status])}）` : ''}` : conv(c.label || '');
 
-  const pushAssist = (heat) => {
+  const pushAssist = (heats) => {
+    const heat = heats && heats[heatMode];
     if (!assistOn()) {
       window.postMessage({ source: SOURCE, kind: 'assist', payload: { enabled: false } }, window.location.origin);
       return;
@@ -633,7 +651,7 @@
         if (!h || (!h.total && !h.mine)) continue;
         const r = h.total / max;
         const level = !h.total ? 'mine-only' : r >= 0.75 ? 'h3' : r >= 0.45 ? 'h2' : 'h1';
-        const lines = [conv(`${actionName(a)}：對手熱度 ${h.total.toFixed(1)}`)];
+        const lines = [conv(`${actionName(a)}：對手熱度（${HEAT_MODES[heatMode]}）${h.total.toFixed(1)}`)];
         for (const pid of Object.keys(h.byPlayer).sort((x, y) => h.byPlayer[y] - h.byPlayer[x])) {
           const cards = h.cards.filter((c) => c.pid === pid).map(sourceLabel);
           lines.push(`${pname(pid)} ${h.byPlayer[pid].toFixed(1)}：${cards.join('、')}`);
@@ -662,28 +680,36 @@
     window.postMessage({ source: SOURCE, kind: 'assist', payload: { enabled: true, heat: heatSpec, stats: statSpec } }, window.location.origin);
   };
 
-  // 面板：行動格熱度表（每位對手一欄，加總、我）
-  const heatTableHtml = (heat) => {
-    if (!heat) return '';
+  // 面板：行動格熱度表。對手各一欄（依選中的模式），再列現況總、大局總、我（依選中的模式）。
+  const heatTableHtml = (heats) => {
+    if (!heats) return '';
+    const cur = heats[heatMode];
     const opps = (state.playerOrder.length ? state.playerOrder : Object.keys(state.players)).filter((p) => p !== state.myId);
-    const rows = (state.actions || [])
-      .map((a) => ({ a, h: heat[a.id] }))
-      .filter(({ h }) => h && (h.total || h.mine))
-      .sort((x, y) => y.h.total - x.h.total || y.h.mine - x.h.mine);
-    if (!rows.length) return `<h4>行動格熱度</h4><div class="empty">還沒有資料</div>`;
-    const dot = (pid) => `<span class="dot" style="background:#${esc((state.players[pid] || {}).color || '999')}" title="${esc(pname(pid))}"></span>`;
     const n = (x) => (x ? x.toFixed(1) : '');
-    return `<h4>行動格熱度（對手需要的程度）</h4>
-      <table class="heat"><thead><tr><th></th>${opps.map((p) => `<th>${dot(p)}</th>`).join('')}<th>總</th><th>我</th></tr></thead><tbody>
+    const sw = Object.entries(HEAT_MODES)
+      .map(([m, label]) => `<button class="heat-mode${m === heatMode ? ' on' : ''}" data-heat="${m}">${label}</button>`)
+      .join('');
+    const head = `<h4>行動格熱度（對手需要的程度）<span class="heat-switch">${sw}</span></h4>`;
+    const rows = (state.actions || [])
+      .map((a) => ({ a, h: cur[a.id], now: heats.now[a.id], all: heats.all[a.id] }))
+      .filter(({ h, all }) => (h && (h.total || h.mine)) || (all && all.total))
+      .sort((x, y) => y.h.total - x.h.total || y.all.total - x.all.total || y.h.mine - x.h.mine);
+    if (!rows.length) return `${head}<div class="empty">還沒有資料</div>`;
+    const dot = (pid) => `<span class="dot" style="background:#${esc((state.players[pid] || {}).color || '999')}" title="${esc(pname(pid))}"></span>`;
+    const cls = (m) => (m === heatMode ? 'tot' : 'alt');
+    return `${head}
+      <table class="heat"><thead><tr><th></th>${opps.map((p) => `<th>${dot(p)}</th>`).join('')}<th class="${cls('now')}">現況</th><th class="${cls(
+        'all'
+      )}">大局</th><th>我</th></tr></thead><tbody>
       ${rows
         .map(
-          ({ a, h }) =>
-            `<tr><td class="an">${esc(actionName(a))}</td>${opps.map((p) => `<td>${n(h.byPlayer[p])}</td>`).join('')}<td class="tot">${n(
-              h.total
-            )}</td><td class="me">${n(h.mine)}</td></tr>`
+          ({ a, h, now, all }) =>
+            `<tr><td class="an">${esc(actionName(a))}</td>${opps.map((p) => `<td>${n(h.byPlayer[p])}</td>`).join('')}<td class="${cls('now')}">${n(
+              now.total
+            )}</td><td class="${cls('all')}">${n(all.total)}</td><td class="me">${n(h.mine)}</td></tr>`
         )
         .join('')}</tbody></table>
-      <div class="meta">權重：已打出 1、確定 0.7、可能 0.3；滑鼠移到版圖上的數字看是哪些卡</div>`;
+      <div class="meta">現況：只算已打出的卡（1）與農場狀態（例如可生育，1）。大局：再加上推論的手牌，確定 / 猜測 0.7、可能 0.3。對手各欄與「我」依目前選的模式；版圖上的數字也是。滑鼠移到版圖上的數字看是哪些卡</div>`;
   };
 
   const assistNoteHtml = () => {
@@ -702,8 +728,8 @@
     const holdings = computeHoldings();
     const { certain, possible, discarded } = holdings;
     pushGhosts(holdings);
-    const heat = computeAssist(holdings);
-    if (Assist) pushAssist(heat);
+    const heats = computeAssist(holdings);
+    if (Assist) pushAssist(heats);
 
     const playersHtml = order
       .map((pid) => {
@@ -755,7 +781,7 @@
       <div class="meta">牌桌 #${esc(state.tableId)} · ${draftStatus} · 看過 ${state.seen.length} 張</div>
       ${notes.map((n) => `<div class="meta">⚠ ${esc(n)}</div>`).join('')}
       ${assistNoteHtml()}
-      ${heatTableHtml(heat)}
+      ${heatTableHtml(heats)}
       <div class="legend">
         <span><i class="badge b-played">${BADGE.played}</i>已打出</span>
         <span><i class="badge b-certain">${BADGE.certain}</i>確定在手上</span>
@@ -875,6 +901,17 @@
       collapsed = localStorage.getItem('agr-rec-collapsed') !== 'no';
     } catch (err) {}
     panel.classList.toggle('collapsed', collapsed);
+
+    // 熱度模式切換（面板內容每次重畫，所以掛在 .body 上）
+    root.querySelector('.body').addEventListener('click', (e) => {
+      const m = e.target.dataset && e.target.dataset.heat;
+      if (!m || m === heatMode) return;
+      heatMode = m;
+      try {
+        localStorage.setItem('agr-rec-heat', m);
+      } catch (err) {}
+      render();
+    });
 
     root.querySelector('.head').addEventListener('click', (e) => {
       const act = e.target.dataset && e.target.dataset.act;

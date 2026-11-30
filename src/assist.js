@@ -9,7 +9,11 @@
   const CACHE_TTL = 12 * 60 * 60 * 1000;
 
   // 熱度權重：對手已打出的卡最確定，推論出的手牌依確定程度遞減；state = 農場狀態造成的需求
-  const WEIGHT = { played: 1, certain: 0.7, guessed: 0.7, possible: 0.3, mine: 1, state: 1 };
+  const WEIGHT = { played: 1, certain: 0.7, guessed: 0.7, possible: 0.3, mine: 1, minePlayed: 1, state: 1 };
+  // 兩種熱度：
+  //  - now（現況）：只算已經打出的卡與農場狀態 → 這格現在就有人要
+  //  - all（大局）：再加上推論出的手牌（確定 / 猜測 / 可能）與我手上還沒打的牌
+  const NOW_STATUSES = new Set(['played', 'minePlayed', 'state']);
   const MAX_FAMILY = 5;
 
   /**
@@ -79,19 +83,20 @@
 
   /**
    * 行動格熱度。
-   * contributions: [{ cardId, pid, status }]，status = played | certain | guessed | possible | mine
+   * contributions: [{ cardId, pid, status }]，status = played | certain | guessed | possible | mine（我手上） | minePlayed（我打出）
    *   或農場狀態：[{ pid, status: 'state', actionNames, label }]（見 stateDemands）
    * descOf(cardId) → 英文效果文字陣列
    * 回傳 { [actionId]: { total, byPlayer: {pid: 分數}, mine, cards: [{cardId?, label?, pid, status, w}] } }
    * total 只算對手；自己的需求放在 mine。
+   * scope = 'now' 只算 NOW_STATUSES；'all'（預設）全部都算。
    */
-  const computeHeat = ({ actions, contributions, descOf, myId }) => {
+  const computeHeat = ({ actions, contributions, descOf, myId, scope = 'all' }) => {
     const tokenIndex = buildTokenIndex(actions);
     const heat = {};
     for (const a of actions || []) heat[a.id] = { total: 0, byPlayer: {}, mine: 0, cards: [] };
     for (const { cardId, pid, status, actionNames, label } of contributions) {
       const w = WEIGHT[status] || 0;
-      if (!w) continue;
+      if (!w || (scope === 'now' && !NOW_STATUSES.has(status))) continue;
       const targets = actionNames
         ? [...new Set(actionNames.flatMap((n) => tokenIndex[norm(n)] || []))]
         : spacesForCard(descOf(cardId), tokenIndex);
@@ -150,7 +155,7 @@
     }
   };
 
-  const api = { WEIGHT, ALIASES, buildTokenIndex, spacesForCard, stateDemands, computeHeat, loadCardStats, API_BASE };
+  const api = { WEIGHT, NOW_STATUSES, ALIASES, buildTokenIndex, spacesForCard, stateDemands, computeHeat, loadCardStats, API_BASE };
   globalThis.AgrAssist = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

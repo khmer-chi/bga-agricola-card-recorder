@@ -61,6 +61,22 @@
     return out;
   };
 
+  // Every action space of this game, for the heat map. gamedatas.cards is
+  // { visible: [...], help: [...] }: visible = spaces already on the board,
+  // help = round cards not revealed yet (location "turn_N"). Older shapes kept the
+  // cards directly as values, so accept both.
+  const actionSpaces = (cards) => {
+    const seen = new Map();
+    for (const v of Object.values(cards || {})) {
+      for (const c of Array.isArray(v) ? v : [v]) {
+        if (c && typeof c.id === 'string' && /^Action/.test(c.id) && !seen.has(c.id)) {
+          seen.set(c.id, { id: c.id, name: c.name || c.id, zh: tr(c.name || c.id) });
+        }
+      }
+    }
+    return [...seen.values()];
+  };
+
   const snapshot = (g) => {
     const d = g.gamedatas;
     const players = {};
@@ -72,7 +88,8 @@
       tableId: String(g.table_id),
       myId: me,
       isSpectator: !!g.isSpectator,
-      isReplay: /\/archive\/replay\//.test(window.location.pathname) || !!g.instantaneousMode,
+      // Replays run inside /archive/archive/frame.html (older links: /archive/replay/...).
+      isReplay: /^\/archive\//.test(window.location.pathname) || !!g.archive_uuid || !!g.instantaneousMode,
       isBeginner: !!d.isBeginner,
       playerOrder: (d.playerorder || []).map(String),
       players,
@@ -83,10 +100,7 @@
       draftTotal: d.draftTotalTurns != null ? Number(d.draftTotalTurns) : null,
       // e.g. { occupation: 1, minor: 1 }: how many of each type a player takes per draft turn
       draftQuota: (d.gamestate && d.gamestate.args && d.gamestate.args.type) || null,
-      // Every action space of this game (incl. round cards not revealed yet), for the heat map.
-      actions: Object.values(d.cards || {})
-        .filter((c) => c && typeof c.id === 'string' && /^Action/.test(c.id))
-        .map((c) => ({ id: c.id, name: c.name || c.id, zh: tr(c.name || c.id) })),
+      actions: actionSpaces(d.cards),
     };
   };
 
@@ -113,7 +127,8 @@
   };
 
   const ASSIST_STYLE = `
-    .agr-heat { position: absolute; top: 2px; left: 2px; z-index: 6; min-width: 22px; padding: 0 5px; border-radius: 9px;
+    /* z-index above BGA's .action-card (10), below its help marker (900) */
+    .agr-heat { position: absolute; top: 2px; left: 2px; z-index: 20; min-width: 22px; padding: 0 5px; border-radius: 9px;
       font: bold 12px/18px sans-serif; text-align: center; color: #fff; background: #8a7a5c; box-shadow: 0 1px 3px rgba(0,0,0,.45);
       pointer-events: auto; cursor: help; white-space: nowrap; }
     .agr-heat.h1 { background: #c9952b; color: #2b1d05; }

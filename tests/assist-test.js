@@ -56,6 +56,29 @@ assert.strictEqual(heat.ActionWishChildren.mine, 1);
 assert.strictEqual(heat.ActionUrgentWishChildren.mine, 1);
 assert.strictEqual(heat.ActionLessons.total, 0);
 
+// 現況（scope: 'now'）：只算已打出的卡（含我打出的）與農場狀態，推論的手牌與我手上的牌不算
+const nowHeat = A.computeHeat({
+  actions,
+  myId: 'me',
+  descOf: (id) => desc[id] || [],
+  scope: 'now',
+  contributions: [
+    { cardId: 'plow', pid: 'p1', status: 'played' },
+    { cardId: 'plow', pid: 'p2', status: 'possible' },
+    { cardId: 'fish', pid: 'p2', status: 'certain' },
+    { cardId: 'fish', pid: 'p3', status: 'guessed' },
+    { cardId: 'kids', pid: 'me', status: 'mine' },
+    { cardId: 'fish', pid: 'me', status: 'minePlayed' },
+    { pid: 'p3', status: 'state', actionNames: ['Wish for Children'], label: 'x' },
+  ],
+});
+assert.strictEqual(nowHeat.ActionFarmland.total, 1, '現況：只算 p1 打出的，不算 p2 可能有的');
+assert.deepStrictEqual(nowHeat.ActionFarmland.byPlayer, { p1: 1 });
+assert.strictEqual(nowHeat.ActionFishing.total, 0, '現況：確定 / 猜測在手上的不算');
+assert.strictEqual(nowHeat.ActionFishing.mine, 1, '現況：我打出的算進「我」');
+assert.strictEqual(nowHeat.ActionWishChildren.total, 1, '現況：農場狀態算');
+assert.strictEqual(nowHeat.ActionWishChildren.mine, 0, '現況：我手上還沒打的不算');
+
 // 農場狀態：符合生育條件的玩家讓生育格有熱度
 const demands = A.stateDemands({
   p1: { family: 2, rooms: 3 }, // 有空房：兩格都可以
