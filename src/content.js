@@ -686,7 +686,7 @@
             }">${c.total ? '+' + c.total.toFixed(1) : ''}</td><td class="an alt">${esc(c.pairs[0] ? cardName(c.pairs[0].with) : '')}</td></tr>`
         )
         .join('')}</tbody></table>
-      <div class="meta">選：單卡在頂尖玩家間的選牌價值。組合：規則推估，看最好的一組兩張（其他配對打 0.25 折）。用同一個行動格 0.6、一張產一張用 0.5、同路線最多 0.4（單靠路線不算組合）。滑鼠移到列上看原因</div>`;
+      <div class="meta">選：單卡在頂尖玩家間的選牌價值。組合：看最好的一組兩張（其他配對打 0.25 折），用 agricola-bga.taiwan.im 的搭配評分：3 引擎級、2 強搭配、1 小幫助；沒評過的是規則推估（最多 1.9）。滑鼠移到列上看原因</div>`;
   };
 
   const pushAssist = (heats) => {
@@ -730,7 +730,7 @@
         };
         const c = combos[id];
         if (c && c.total >= COMBO_MIN) {
-          statSpec[id].combo = { text: conv(`組+${c.total.toFixed(1)}`), level: c.total >= 1.5 ? 'c-high' : 'c-mid' };
+          statSpec[id].combo = { text: conv(`組+${c.total.toFixed(1)}`), level: c.total >= 2 ? 'c-high' : 'c-mid' };
           statSpec[id].tip += '\n\n' + comboTip(c);
         }
       }

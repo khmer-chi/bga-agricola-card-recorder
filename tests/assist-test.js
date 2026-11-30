@@ -149,6 +149,25 @@ assert.match(famHeat.ActionWishChildren.cards.find((c) => c.pid === 'p1').label,
   assert.strictEqual(two.total, Math.round((top + 0.25 * rest) * 10) / 10);
 }
 
+// ---------- 組合：有 taiwan.im 的搭配評分時以評分為準 ----------
+{
+  const stats = {
+    freemason: { combo: [{ id: 'pottery', r: 3, sc: 1.5, note: '每輪2黏土換4食', why: ['這張供給黏土 → 對方換食物'] }, { id: 'carver', r: null, sc: 1.5, note: '', why: ['這張供給石頭 → 對方換食物'] }] },
+    pottery: { combo: [{ id: 'freemason', r: 3, sc: 1.5, note: '每輪2黏土換4食', why: [] }] },
+    carver: { combo: [] },
+    other: { combo: [] },
+  };
+  const ctx = { stats, descOf: () => [], nameOf: (id) => id };
+  const fp = A.comboPair('freemason', 'pottery', ctx);
+  assert.strictEqual(fp.score, 3, '引擎級 = 3');
+  assert.ok(fp.rated && fp.reasons[0].startsWith('引擎級'), fp.reasons[0]);
+  assert.strictEqual(A.comboPair('pottery', 'freemason', ctx).score, 3, '兩個方向都找得到');
+  const fc = A.comboPair('carver', 'freemason', ctx);
+  assert.strictEqual(fc.score, Math.min(1.9, 0.4 + 1.5 * 0.4), '沒評過的用規則分數');
+  assert.ok(fc.reasons.some((r) => r.includes('freemason供給石頭 → carver換食物')), '反方向的理由要對調：' + fc.reasons.join('；'));
+  assert.strictEqual(A.comboPair('other', 'pottery', ctx).score, 0, '網站沒列（含評 0 分的）→ 0，不再用舊規則');
+}
+
 // ---------- 整合：content.js 收到 assistMode 後送出熱度與卡片統計 ----------
 (async () => {
   const run = async (mode) => {

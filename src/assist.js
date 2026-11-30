@@ -5,7 +5,7 @@
 // 是否啟用由 inject.js 判斷（重播、朋友局、不計分局才啟用；排名賽與競技場停用）。
 (() => {
   const API_BASE = 'https://agricola-bga.taiwan.im/api/v1';
-  const CACHE_KEY = 'agr-assist-cards-v2'; // v2：多了 routes / cost（組合用）
+  const CACHE_KEY = 'agr-assist-cards-v3'; // v3：多了 combo（taiwan.im 的搭配評分）
   const CACHE_TTL = 12 * 60 * 60 * 1000;
 
   // 熱度權重：對手已打出的卡最確定，推論出的手牌依確定程度遞減；state = 農場狀態造成的需求
@@ -185,7 +185,30 @@
    * 兩張卡的組合分數。ctx = { stats, descOf, tokenIndex, mean, nameOf, actionName }
    * 回傳 { score, reasons: [文字] }
    */
+  // taiwan.im 的搭配：文字規則找候選 + 多 agent 評分（r：3 引擎級、2 強搭配、1 小幫助；評 0 的已拿掉）。
+  // 沒評過的用規則分數 sc 壓到 0.4–1.9（跟網站排序一樣）。
+  const TIER_ZH = { 3: '引擎級', 2: '強搭配', 1: '小幫助' };
+  const ratedScore = (e) => (e.r != null ? e.r : Math.min(1.9, 0.4 + (e.sc || 0) * 0.4));
+  const flipWhy = (w) => String(w).replace(/這張|對方/g, (m) => (m === '這張' ? '對方' : '這張'));
+  const ratedPair = (a, b, ctx) => {
+    const sa = (ctx.stats && ctx.stats[a]) || {};
+    const sb = (ctx.stats && ctx.stats[b]) || {};
+    if (!Array.isArray(sa.combo) && !Array.isArray(sb.combo)) return null; // 舊快取 / 離線：改用下面的規則
+    let e = (sa.combo || []).find((x) => x.id === b);
+    let why = e ? e.why : null;
+    if (!e) {
+      e = (sb.combo || []).find((x) => x.id === a);
+      why = e ? (e.why || []).map(flipWhy) : null;
+    }
+    if (!e) return { score: 0, reasons: [] };
+    const head = e.r != null ? `${TIER_ZH[e.r]}${e.note ? '：' + e.note : ''}` : '規則推估';
+    const detail = e.r != null && e.note ? [] : (why || []).map((w) => w.replace(/這張/g, ctx.nameOf(a)).replace(/對方/g, ctx.nameOf(b)));
+    return { score: ratedScore(e), reasons: [head, ...detail], rated: e.r != null };
+  };
+
   const comboPair = (a, b, ctx) => {
+    const rated = ratedPair(a, b, ctx);
+    if (rated) return rated;
     const sa = (ctx.stats && ctx.stats[a]) || {};
     const sb = (ctx.stats && ctx.stats[b]) || {};
     const reasons = [];
@@ -259,6 +282,7 @@
         vSeen: c.s ? c.s.vSeen : 0,
         routes: (c.s && c.s.routes) || null,
         cost: c.cost || null,
+        combo: (c.combo || []).map((x) => ({ id: x.id, r: x.r == null ? null : x.r, sc: x.sc || 0, note: x.note || '', why: x.why || [] })),
       };
     }
     return { stats, meta, fetchedAt: Date.now() };

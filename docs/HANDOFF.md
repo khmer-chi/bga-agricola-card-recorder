@@ -52,7 +52,7 @@ BGA（Board Game Arena）農家樂的瀏覽器擴充功能（Chrome MV3，另有
 - 卡片效果文字（英文 `desc`）用 `__Farmland__` 標行動格或動作；動作類的對應在 `assist.js` 的 `ALIASES`。
 - 農場狀態從畫面讀（`gamedatas.meeples` 不會隨遊戲更新）：還沒出生的家人在 `#reserve_<pid>_farmer`，家人數 = 5 − 數量；房間是 `#board-<pid>` 裡的 `meeple-roomWood/Clay/Stone`。inject.js 每 2 秒讀一次，有變才送 `boardState`。生育條件在 `assist.js` 的 `stateDemands`。
 - 輪抽牌包的卡在 `#draft-container`，元素 id 就是卡片 id。
-- 組合（`assist.js` `comboPair` / `comboFor`，content.js `computeCombos`）：牌包 `state.currentPile` 的每張卡對我的 `state.mine` + 我打出的牌。三個訊號：共用行動格（以 `__概念__` 計數，「播種」對到兩格只算一次）0.6、產→用（`resourceFlows` 從英文效果文字抓 exchange/pay… 前後的 `<RES>`；費用與食物不算）0.5、路線（API `routes` 先減全卡平均再算 cosine ≥ 0.5）0.4。總分 = 最好配對 + 其他 × 0.25，`COMBO_MIN` 0.5 才顯示。API 快取 key 升到 `agr-assist-cards-v2`（多存 routes / cost）。之後打算在 taiwan.im 算成對的對局統計再疊上去。
+- 組合（`assist.js` `comboPair` / `comboFor`，content.js `computeCombos`）：牌包 `state.currentPile` 的每張卡對我的 `state.mine` + 我打出的牌。**以 taiwan.im 的搭配評分為準**（API 卡片的 `combo`：文字規則找候選 + 多 agent 評分，`r` 3 引擎級 / 2 強搭配 / 1 小幫助，評 0 的已拿掉；沒評過的 `r: null`，分數用規則 `sc` 壓到 0.4–1.9）。A、B 任一張的 `combo` 列表有對方就用；兩張都有 `combo` 欄位但沒列 → 0。只有舊快取（沒有 `combo` 欄位）時才退回舊規則：共用行動格 0.6、產→用 0.5、路線 0.4。總分 = 最好配對 + 其他 × 0.25，`COMBO_MIN` 0.5 才顯示，≥ 2 用深色徽章。API 快取 key `agr-assist-cards-v3`。
 - 重播的已知限制：記牌狀態依牌桌存在 storage，同一場重播再看一次時 `state.mine` 已經是上次看完的整副手牌，所以第 1 輪就會算出組合；實戰不受影響。
 - 訊息：inject → content `assistMode`；content → inject `assist`（`{enabled, heat: {actionId: {text, level, tip, mine}}, stats: {cardId: {text, level, tip}}}`）。
 
