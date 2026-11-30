@@ -8,6 +8,7 @@
   1. **直接合併進 `main`**（能 fast-forward 就 fast-forward），不開 PR，也不用先問。
   2. 在 `main` 上再跑一次 `npm test`。
   3. **直接 `git push origin main`**，不用先問。
+  4. **推上去後把合併完的分支刪掉**（`git branch -d <分支>`，本機；有推到 origin 的也一併刪），不用先問。只用 `-d`，git 拒絕（沒合併完）就停下來回報，不要 `-D`。
 - 不要 force push，不要改寫已經推上去的歷史。
 - `package-lock.json` 沒有進版控，不要 commit 它。
 
