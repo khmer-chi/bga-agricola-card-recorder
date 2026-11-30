@@ -131,6 +131,31 @@
   `;
   let assistSpec = null; // { heat: {actionId: {text, level, tip, mine}}, stats: {cardId: {text, level, tip}} }
 
+  // 每位玩家的家人數與房間數，從畫面讀（gamedatas.meeples 不會隨遊戲更新）。
+  //  - 還沒出生的家人在 #reserve_<pid>_farmer，家人數 = 5 − 這裡的數量
+  //  - 房間是 #board-<pid> 裡的 meeple-roomWood / roomClay / roomStone
+  const readBoardState = (g) => {
+    const out = {};
+    for (const pid of Object.keys((g.gamedatas && g.gamedatas.players) || {})) {
+      const reserve = document.getElementById(`reserve_${pid}_farmer`);
+      const board = document.getElementById(`board-${pid}`);
+      if (!reserve || !board) continue;
+      out[pid] = {
+        family: 5 - reserve.querySelectorAll('.meeple-farmer').length,
+        rooms: board.querySelectorAll('[class*="meeple-room"]').length,
+      };
+    }
+    return out;
+  };
+  let lastBoardState = '';
+  const postBoardState = (g) => {
+    const s = readBoardState(g);
+    const key = JSON.stringify(s);
+    if (key === lastBoardState || key === '{}') return;
+    lastBoardState = key;
+    post('boardState', s);
+  };
+
   const applyAssist = () => {
     if (!document.getElementById('agr-assist-style')) {
       const st = document.createElement('style');
@@ -459,6 +484,7 @@
       if (ghostCount() && document.querySelectorAll('.agr-ghost').length === 0) renderGhosts(g);
       applyPlayedTags();
       if (assistSpec) applyAssist(); // BGA re-renders draft piles and hands
+      postBoardState(g);
     }, 2000);
 
   let tries = 0;

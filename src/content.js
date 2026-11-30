@@ -17,6 +17,7 @@
   const Assist = globalThis.AgrAssist || null;
   let assistMode = null; // { allowed, reason }
   let assistStats = null; // { stats: {id: {...}}, meta, fetchedAt }
+  let boardState = {}; // { pid: { family, rooms } }：inject.js 從畫面讀的農場狀態
 
   const emptyState = () => ({
     version: 2,
@@ -600,6 +601,8 @@
     for (const [pid, ids] of Object.entries(holdings.guessed)) for (const id of ids) out.push({ cardId: id, pid, status: 'guessed' });
     for (const [pid, list] of Object.entries(holdings.possible)) for (const { id } of list) out.push({ cardId: id, pid, status: 'possible' });
     for (const id of state.mine) if (!state.played[id]) out.push({ cardId: id, pid: state.myId, status: 'mine' });
+    // 農場狀態（例如符合生育條件）造成的需求
+    out.push(...Assist.stateDemands(boardState));
     return out;
   };
 
@@ -611,8 +614,11 @@
     return Assist.computeHeat({ actions: state.actions, contributions: heatContributions(holdings), descOf, myId: state.myId });
   };
 
-  const STATUS_LABEL = { played: '已打出', certain: '確定', guessed: '猜測', possible: '可能', mine: '' };
+  const STATUS_LABEL = { played: '已打出', certain: '確定', guessed: '猜測', possible: '可能', mine: '', state: '' };
   const cardName = (id) => (state.cards[id] && state.cards[id].name) || (assistStats && assistStats.stats[id] && assistStats.stats[id].zh) || id;
+  // 熱度來源的說明：卡片（附確定程度）或農場狀態（例如「可生育」）
+  const sourceLabel = (c) =>
+    c.cardId ? `${cardName(c.cardId)}${STATUS_LABEL[c.status] ? `（${conv(STATUS_LABEL[c.status])}）` : ''}` : conv(c.label || '');
 
   const pushAssist = (heat) => {
     if (!assistOn()) {
@@ -629,10 +635,10 @@
         const level = !h.total ? 'mine-only' : r >= 0.75 ? 'h3' : r >= 0.45 ? 'h2' : 'h1';
         const lines = [conv(`${actionName(a)}：對手熱度 ${h.total.toFixed(1)}`)];
         for (const pid of Object.keys(h.byPlayer).sort((x, y) => h.byPlayer[y] - h.byPlayer[x])) {
-          const cards = h.cards.filter((c) => c.pid === pid).map((c) => `${cardName(c.cardId)}（${conv(STATUS_LABEL[c.status])}）`);
+          const cards = h.cards.filter((c) => c.pid === pid).map(sourceLabel);
           lines.push(`${pname(pid)} ${h.byPlayer[pid].toFixed(1)}：${cards.join('、')}`);
         }
-        if (h.mine) lines.push(conv(`我 ${h.mine.toFixed(1)}：`) + h.cards.filter((c) => c.pid === state.myId).map((c) => cardName(c.cardId)).join('、'));
+        if (h.mine) lines.push(conv(`我 ${h.mine.toFixed(1)}：`) + h.cards.filter((c) => c.pid === state.myId).map(sourceLabel).join('、'));
         heatSpec[a.id] = { text: h.total ? h.total.toFixed(1) : conv('我'), mine: h.total && h.mine ? h.mine.toFixed(1) : '', level, tip: lines.join('\n') };
       }
     }
@@ -975,6 +981,9 @@
       assistMode = payload;
       if (assistOn() && !assistStats) assistStats = await Assist.loadCardStats(ext);
       if (!state) return;
+    } else if (kind === 'boardState') {
+      boardState = payload || {};
+      if (!state || !assistOn()) return; // 只影響熱度：停用時不用重畫
     }
     if (state) pruneGuesses().forEach(showToast);
     save();
@@ -995,7 +1004,7 @@
 
   window.addEventListener('message', (e) => {
     if (e.source !== window || !e.data || e.data.source !== SOURCE) return;
-    if (!['snapshot', 'notif', 'cardData', 'guess', 'assistMode'].includes(e.data.kind)) return;
+    if (!['snapshot', 'notif', 'cardData', 'guess', 'assistMode', 'boardState'].includes(e.data.kind)) return;
     queue = queue.then(() => handle(e.data)).catch((err) => console.warn('[agr-rec] handler error', err));
   });
 })();

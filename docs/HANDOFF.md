@@ -49,6 +49,7 @@ BGA（Board Game Arena）農家樂的瀏覽器擴充功能（Chrome MV3，另有
 - **啟用條件**（inject.js `detectAssistMode`）：網址是 `/archive/`（重播的 iframe 是 `/archive/archive/frame.html`）或有 `gameui.archive_uuid` → 啟用；否則打 `/table/table/tableinfos.html?id=`（帶 `bgaConfig.requestToken`），`options['201'].value`：`2` 競技場 → 停用；`unranked == 1` 或 `201 == 1`（友好模式）→ 啟用；其他（計分局）→ 停用；失敗 → 停用。**排名賽不要放寬這個條件。**
 - 行動格：`gamedatas.cards` 裡 id 以 `Action` 開頭的就是全部行動格（含還沒翻開的回合卡），DOM 元素 id 相同（`.action-card-holder`）。同名可能有兩個（`ActionLessons`、`ActionLessons4`）。
 - 卡片效果文字（英文 `desc`）用 `__Farmland__` 標行動格或動作；動作類的對應在 `assist.js` 的 `ALIASES`。
+- 農場狀態從畫面讀（`gamedatas.meeples` 不會隨遊戲更新）：還沒出生的家人在 `#reserve_<pid>_farmer`，家人數 = 5 − 數量；房間是 `#board-<pid>` 裡的 `meeple-roomWood/Clay/Stone`。inject.js 每 2 秒讀一次，有變才送 `boardState`。生育條件在 `assist.js` 的 `stateDemands`。
 - 輪抽牌包的卡在 `#draft-container`，元素 id 就是卡片 id。
 - 訊息：inject → content `assistMode`；content → inject `assist`（`{enabled, heat: {actionId: {text, level, tip, mine}}, stats: {cardId: {text, level, tip}}}`）。
 

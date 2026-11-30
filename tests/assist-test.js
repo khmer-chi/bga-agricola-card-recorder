@@ -56,6 +56,19 @@ assert.strictEqual(heat.ActionWishChildren.mine, 1);
 assert.strictEqual(heat.ActionUrgentWishChildren.mine, 1);
 assert.strictEqual(heat.ActionLessons.total, 0);
 
+// 農場狀態：符合生育條件的玩家讓生育格有熱度
+const demands = A.stateDemands({
+  p1: { family: 2, rooms: 3 }, // 有空房：兩格都可以
+  p2: { family: 3, rooms: 3 }, // 沒空房：只能迫切生育
+  p3: { family: 5, rooms: 5 }, // 滿 5 人：都不行
+  me: { family: 2, rooms: 3 },
+});
+const famHeat = A.computeHeat({ actions, myId: 'me', descOf: () => [], contributions: demands });
+assert.deepStrictEqual(famHeat.ActionWishChildren.byPlayer, { p1: 1 });
+assert.deepStrictEqual(famHeat.ActionUrgentWishChildren.byPlayer, { p1: 1, p2: 1 });
+assert.strictEqual(famHeat.ActionWishChildren.mine, 1);
+assert.match(famHeat.ActionWishChildren.cards.find((c) => c.pid === 'p1').label, /房間 3 > 家人 2/);
+
 // ---------- 整合：content.js 收到 assistMode 後送出熱度與卡片統計 ----------
 (async () => {
   const run = async (mode) => {
@@ -95,6 +108,7 @@ assert.strictEqual(heat.ActionLessons.total, 0);
     send('cardData', { cards: [{ id: 'B2_Fish', desc: desc.fish }] });
     send('notif', { type: 'buyCard', args: { player_id: 'p1', card: { id: 'B2_Fish', name: 'Fish', type: 'minor', pId: 'p1', location: 'inPlay' } } });
     send('assistMode', mode);
+    send('boardState', { p2: { family: 2, rooms: 3 } });
     await new Promise((r) => setTimeout(r, 200));
     const last = posted.filter((m) => m.kind === 'assist').at(-1);
     return { last, apiCalls, html: body.innerHTML };
@@ -104,6 +118,8 @@ assert.strictEqual(heat.ActionLessons.total, 0);
   assert.ok(on.last && on.last.payload.enabled, '重播時啟用');
   assert.ok(on.last.payload.heat.ActionFishing, '對手打出的卡會讓行動格有熱度');
   assert.strictEqual(on.last.payload.heat.ActionFishing.text, '1.0');
+  assert.ok(on.last.payload.heat.ActionWishChildren, '符合生育條件的對手讓生育格有熱度');
+  assert.match(on.last.payload.heat.ActionWishChildren.tip, /p2 1\.0：可生育（房間 3 > 家人 2）/);
   assert.match(on.last.payload.stats.A1_Plow.text, /選90% 打100%/);
   assert.ok(on.apiCalls > 0);
   assert.match(on.html, /行動格熱度/);

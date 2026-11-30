@@ -8,8 +8,28 @@
   const CACHE_KEY = 'agr-assist-cards';
   const CACHE_TTL = 12 * 60 * 60 * 1000;
 
-  // 熱度權重：對手已打出的卡最確定，推論出的手牌依確定程度遞減
-  const WEIGHT = { played: 1, certain: 0.7, guessed: 0.7, possible: 0.3, mine: 1 };
+  // 熱度權重：對手已打出的卡最確定，推論出的手牌依確定程度遞減；state = 農場狀態造成的需求
+  const WEIGHT = { played: 1, certain: 0.7, guessed: 0.7, possible: 0.3, mine: 1, state: 1 };
+  const MAX_FAMILY = 5;
+
+  /**
+   * 農場狀態造成的需求（不靠卡片）：
+   *  - 自然生育：家人 < 5 且房間 > 家人
+   *  - 迫切生育：家人 < 5（不需要空房間）
+   * boardState: { [pid]: { family, rooms } }
+   * 回傳 heat 用的 contributions：[{ pid, status: 'state', actionNames, label }]
+   */
+  const stateDemands = (boardState) => {
+    const out = [];
+    for (const [pid, s] of Object.entries(boardState || {})) {
+      if (!s || s.family == null || s.rooms == null || s.family >= MAX_FAMILY) continue;
+      if (s.rooms > s.family) {
+        out.push({ pid, status: 'state', actionNames: ['Wish for Children'], label: `可生育（房間 ${s.rooms} > 家人 ${s.family}）` });
+      }
+      out.push({ pid, status: 'state', actionNames: ['Urgent Wish for Children'], label: `可迫切生育（家人 ${s.family} < ${MAX_FAMILY}）` });
+    }
+    return out;
+  };
 
   // 卡片效果文字裡的 __X__ 不一定是行動格名稱；動作類的對應到會提供該動作的行動格。
   // 值是行動格的英文名稱（BGA gamedatas.cards 的 name），比對時忽略大小寫。
@@ -60,21 +80,25 @@
   /**
    * 行動格熱度。
    * contributions: [{ cardId, pid, status }]，status = played | certain | guessed | possible | mine
+   *   或農場狀態：[{ pid, status: 'state', actionNames, label }]（見 stateDemands）
    * descOf(cardId) → 英文效果文字陣列
-   * 回傳 { [actionId]: { total, byPlayer: {pid: 分數}, mine, cards: [{cardId, pid, status, w}] } }
+   * 回傳 { [actionId]: { total, byPlayer: {pid: 分數}, mine, cards: [{cardId?, label?, pid, status, w}] } }
    * total 只算對手；自己的需求放在 mine。
    */
   const computeHeat = ({ actions, contributions, descOf, myId }) => {
     const tokenIndex = buildTokenIndex(actions);
     const heat = {};
     for (const a of actions || []) heat[a.id] = { total: 0, byPlayer: {}, mine: 0, cards: [] };
-    for (const { cardId, pid, status } of contributions) {
+    for (const { cardId, pid, status, actionNames, label } of contributions) {
       const w = WEIGHT[status] || 0;
       if (!w) continue;
-      for (const actionId of spacesForCard(descOf(cardId), tokenIndex)) {
+      const targets = actionNames
+        ? [...new Set(actionNames.flatMap((n) => tokenIndex[norm(n)] || []))]
+        : spacesForCard(descOf(cardId), tokenIndex);
+      for (const actionId of targets) {
         const h = heat[actionId];
         if (!h) continue;
-        h.cards.push({ cardId, pid, status, w });
+        h.cards.push(cardId ? { cardId, pid, status, w } : { label, pid, status, w });
         if (pid === myId) h.mine += w;
         else {
           h.byPlayer[pid] = (h.byPlayer[pid] || 0) + w;
@@ -126,7 +150,7 @@
     }
   };
 
-  const api = { WEIGHT, ALIASES, buildTokenIndex, spacesForCard, computeHeat, loadCardStats, API_BASE };
+  const api = { WEIGHT, ALIASES, buildTokenIndex, spacesForCard, stateDemands, computeHeat, loadCardStats, API_BASE };
   globalThis.AgrAssist = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();
