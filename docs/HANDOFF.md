@@ -52,9 +52,12 @@ BGA（Board Game Arena）農家樂的瀏覽器擴充功能（Chrome MV3，另有
 - 卡片效果文字（英文 `desc`）用 `__Farmland__` 標行動格或動作；動作類的對應在 `assist.js` 的 `ALIASES`。
 - 農場狀態從畫面讀（`gamedatas.meeples` 不會隨遊戲更新）：還沒出生的家人在 `#reserve_<pid>_farmer`，家人數 = 5 − 數量；房間是 `#board-<pid>` 裡的 `meeple-roomWood/Clay/Stone`。inject.js 每 2 秒讀一次，有變才送 `boardState`。生育條件在 `assist.js` 的 `stateDemands`。
 - 輪抽牌包的卡在 `#draft-container`，元素 id 就是卡片 id。
-- 組合（`assist.js` `comboPair` / `comboFor`，content.js `computeCombos`）：牌包 `state.currentPile` 的每張卡對我的 `state.mine` + 我打出的牌。**以 taiwan.im 的搭配評分為準**（API 卡片的 `combo`：文字規則找候選 + 多 agent 評分，`r` 3 引擎級 / 2 強搭配 / 1 小幫助，評 0 的已拿掉；沒評過的 `r: null`，分數用規則 `sc` 壓到 0.4–1.9）。A、B 任一張的 `combo` 列表有對方就用；兩張都有 `combo` 欄位但沒列 → 0。只有舊快取（沒有 `combo` 欄位）時才退回舊規則：共用行動格 0.6、產→用 0.5、路線 0.4。總分 = 最好配對 + 其他 × 0.25，`COMBO_MIN` 0.5 才顯示，≥ 2 用深色徽章。API 快取 key `agr-assist-cards-v3`。
+- 組合（`assist.js` `comboPair` / `comboFor`，content.js `computeCombos`）：牌包 `state.currentPile` 的每張卡對我的 `state.mine` + 我打出的牌。**以 taiwan.im 的搭配評分為準**（API 卡片的 `combo`：文字規則找候選 + 多 agent 評分，`r` 3 引擎級 / 2 強搭配 / 1 小幫助，評 0 的已拿掉；沒評過的 `r: null`，分數用規則 `sc` 壓到 0.4–1.9）。A、B 任一張的 `combo` 列表有對方就用；兩張都有 `combo` 欄位但沒列 → 0。只有舊快取（沒有 `combo` 欄位）時才退回舊規則：共用行動格 0.6、產→用 0.5、路線 0.4。總分 = 最好配對 + 其他 × 0.25，`COMBO_MIN` 0.5 才顯示，≥ 2 用深色徽章。
 - 對手要（`assist.js` `comboAgainst`，content.js `computeOppCombos`）：牌包每張卡對每位對手的 已打出（w 1）/ 確定、猜測（w 0.7）的牌，取 `comboPair × w` 最好的一組，≥ `OPP_COMBO_MIN` 1.4 才標（等於只標強搭配以上；「可能」不算）。statSpec 多 `opp: { text, color }`，inject.js 畫紅色 `.agr-stat-opp`。
 - 我的組合（`assist.js` `combosWithin`，content.js `myCombosHtml`）：`myComboIds()` 兩兩配對，≥ 1 的前 8 組，整局都顯示。
+- 牌包內的組合（`assist.js` `pilePairs`，content.js `pilePairsHtml`）：`state.currentPile` 兩兩配對，≥ 2 才列。類型不同（或該類配額 ≥ 2）→ both；同類型時 take = vPct 高的，牌包在 `currentTurn + 人數` 輪回來（要 ≤ `draftTotal`），回來時該類剩 `同類張數 − 人數 × 配額`；有剩而且 leave 前面更好的同類牌 ≥ `(人數 − 1) × 配額` → wheel，否則 unlikely；不會回來或沒剩 → once。
+- 潛力：API 卡片的 `boost = { max, strong }`（搭檔的最高評分、評分 ≥ 2 的數量），`max ≥ 3` 或 `strong ≥ 3` 才在表上顯示。快取 key `agr-assist-cards-v4`（多存 `boost`、`type`）。
+- 卡名：很多 BGA 通知的卡片物件沒有 `name`，inject.js `slimCard` 留 null，content.js `remember` 也不讓「名字 = id」蓋掉之前的名字；`cardName` 依序用 BGA 名字 → API `zh` → id。
 - 重播一律從空狀態開始（storage key 加 `:replay`，不讀也不覆蓋實戰紀錄），所以重播第 1 輪不會有組合。
 - 訊息：inject → content `assistMode`；content → inject `assist`（`{enabled, heat: {actionId: {text, level, tip, mine}}, stats: {cardId: {text, level, tip}}}`）。
 

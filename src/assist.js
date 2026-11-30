@@ -5,7 +5,7 @@
 // 是否啟用由 inject.js 判斷（重播、朋友局、不計分局才啟用；排名賽與競技場停用）。
 (() => {
   const API_BASE = 'https://agricola-bga.taiwan.im/api/v1';
-  const CACHE_KEY = 'agr-assist-cards-v3'; // v3：多了 combo（taiwan.im 的搭配評分）
+  const CACHE_KEY = 'agr-assist-cards-v4'; // v4：多了 boost（搭配潛力）；v3 加了 combo
   const CACHE_TTL = 12 * 60 * 60 * 1000;
 
   // 熱度權重：對手已打出的卡最確定，推論出的手牌依確定程度遞減；state = 農場狀態造成的需求
@@ -287,6 +287,44 @@
     return out.sort((x, y) => y.score - x.score);
   };
 
+  // 同一個牌包裡彼此搭配的兩張：能不能一起拿到？
+  //   both：類型不同、各自還有配額 → 這一輪就能兩張都拿
+  //   wheel：同類型，先拿選牌價值高的；牌包轉一圈回來時這類還有剩，而且其他對手有足夠多更好的同類牌可拿 → 可能繞回
+  //   unlikely：會回來但前面好牌不夠多，大概會被拿走
+  //   once：牌包不會再回到我手上（輪抽剩不到一圈）或回來時這類已經拿光 → 只能拿一張
+  // opts = { pile, typeOf, vPct, quota: {type: n} | null, players, turn, total, min }
+  const pilePairs = (opts, ctx) => {
+    const { pile, typeOf, vPct, quota, players, turn, total, min = 2 } = opts;
+    const q = (t) => (quota && quota[t] != null ? Number(quota[t]) : 1);
+    const v = (id) => (vPct(id) == null ? 0 : vPct(id));
+    const returnsAt = turn != null ? turn + players : null;
+    const returns = returnsAt != null && total != null && returnsAt <= total;
+    const out = [];
+    for (let i = 0; i < pile.length; i++)
+      for (let j = i + 1; j < pile.length; j++) {
+        const p = comboPair(pile[i], pile[j], ctx);
+        if (p.score < min) continue;
+        const [take, leave] = v(pile[i]) >= v(pile[j]) ? [pile[i], pile[j]] : [pile[j], pile[i]];
+        const t = typeOf(take);
+        let mode;
+        if (t !== typeOf(leave) && q(t) >= 1 && q(typeOf(leave)) >= 1) mode = 'both';
+        else if (q(t) >= 2) mode = 'both';
+        else {
+          const sameType = pile.filter((id) => typeOf(id) === t);
+          const leftWhenBack = sameType.length - players * q(t);
+          if (!returns || leftWhenBack < 1) mode = 'once';
+          else {
+            // 對手（players - 1 人，各拿 q 張）先拿比 leave 好的同類牌
+            const better = sameType.filter((id) => id !== take && id !== leave && v(id) > v(leave)).length;
+            mode = better >= (players - 1) * q(t) ? 'wheel' : 'unlikely';
+          }
+        }
+        out.push({ a: pile[i], b: pile[j], take, leave, mode, returnsAt: returns ? returnsAt : null, score: p.score, reasons: p.reasons });
+      }
+    const rank = { both: 0, wheel: 1, unlikely: 2, once: 3 };
+    return out.sort((x, y) => y.score - x.score || rank[x.mode] - rank[y.mode]);
+  };
+
   // ---------- 卡片統計 API ----------
 
   const fetchAllCards = async () => {
@@ -298,6 +336,7 @@
     for (const c of cards) {
       stats[c.id] = {
         zh: c.zh,
+        type: c.type || null,
         descEn: c.descEn,
         vPct: c.s ? c.s.vPct : null,
         playRate: c.s ? c.s.playRate : null,
@@ -306,6 +345,7 @@
         vSeen: c.s ? c.s.vSeen : 0,
         routes: (c.s && c.s.routes) || null,
         cost: c.cost || null,
+        boost: c.boost ? { max: Number(c.boost.max) || 0, strong: Number(c.boost.strong) || 0 } : null, // 搭配潛力：最高評分、強搭配以上的數量
         combo: (c.combo || []).map((x) => ({ id: x.id, r: x.r == null ? null : x.r, sc: x.sc || 0, note: x.note || '', why: x.why || [] })),
       };
     }
@@ -331,7 +371,7 @@
     }
   };
 
-  const api = { WEIGHT, NOW_STATUSES, ALIASES, resourceFlows, routeMean, routeMatch, comboPair, comboFor, comboAgainst, combosWithin, buildTokenIndex, spacesForCard, stateDemands, computeHeat, loadCardStats, API_BASE };
+  const api = { WEIGHT, NOW_STATUSES, ALIASES, resourceFlows, routeMean, routeMatch, comboPair, comboFor, comboAgainst, combosWithin, pilePairs, buildTokenIndex, spacesForCard, stateDemands, computeHeat, loadCardStats, API_BASE };
   globalThis.AgrAssist = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

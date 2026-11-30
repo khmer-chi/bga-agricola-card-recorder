@@ -727,30 +727,76 @@
       .map((p) => `・${cardName(p.with)} ${p.score.toFixed(1)}：${conv(p.reasons.join('；') || '')}`)
       .join('\n');
 
+  // 搭配潛力（API boost）：有引擎級搭檔，或強搭配以上的搭檔 ≥ 3 張。還沒選牌時也看得到。
+  const boostOf = (id) => {
+    const b = assistStats && assistStats.stats[id] && assistStats.stats[id].boost;
+    return b && (b.max >= 3 || b.strong >= 3) ? b : null;
+  };
+  const boostText = (b) => (b ? `${b.max >= 3 ? '★' : ''}${b.strong}` : '');
+  const boostTip = (b) => conv(`搭配潛力：強搭配以上的搭檔 ${b.strong} 張${b.max >= 3 ? '，其中有引擎級' : ''}`);
+
+  // 牌包裡彼此搭配的兩張（強搭配以上）：能不能一起拿
+  const PILE_MODE = {
+    both: () => '這輪兩張都能拿',
+    wheel: (p) => `先拿${cardName(p.take)}，${cardName(p.leave)}可能第 ${p.returnsAt} 輪繞回`,
+    unlikely: (p) => `先拿${cardName(p.take)}；${cardName(p.leave)}第 ${p.returnsAt} 輪才回來，大概會被拿走`,
+    once: (p) => `只能拿一張（${cardName(p.take)}選牌價值較高）`,
+  };
+  const computePilePairs = () => {
+    if (!assistOn() || !assistStats || state.currentPile.length < 2) return [];
+    const order = state.playerOrder.length ? state.playerOrder : Object.keys(state.players);
+    return Assist.pilePairs(
+      {
+        pile: state.currentPile,
+        typeOf: (id) => typeOf(id) || (assistStats.stats[id] && assistStats.stats[id].type) || null,
+        vPct: (id) => assistStats.stats[id] && assistStats.stats[id].vPct,
+        quota: state.pickQuota,
+        players: order.length,
+        turn: state.currentTurn,
+        total: state.draftTotal,
+      },
+      comboCtx()
+    );
+  };
+  const pilePairsHtml = () => {
+    const list = computePilePairs().slice(0, 5);
+    if (!list.length) return '';
+    return `<h4>牌包內的組合（強搭配以上）</h4>
+      <table class="heat combo"><tbody>${list
+        .map(
+          (p) =>
+            `<tr title="${esc(conv(p.reasons.join('；')))}"><td class="an">${esc(cardName(p.a))} ＋ ${esc(cardName(p.b))}</td><td class="cmb">${p.score.toFixed(
+              1
+            )}</td><td class="an ${p.mode === 'both' || p.mode === 'wheel' ? 'cmb' : 'alt'}">${esc(conv(PILE_MODE[p.mode](p)))}</td></tr>`
+        )
+        .join('')}</tbody></table>`;
+  };
+
   // 面板：眼前牌包的「單卡強度 vs 組合」對照
   const comboTableHtml = (holdings) => {
     if (!assistOn() || !assistStats || !state.currentPile.length) return '';
     const combos = computeCombos();
     const opp = computeOppCombos(holdings);
     const rows = state.currentPile
-      .map((id) => ({ id, s: assistStats.stats[id] || {}, c: combos[id] || { total: 0, pairs: [] }, o: opp[id] || [] }))
+      .map((id) => ({ id, s: assistStats.stats[id] || {}, c: combos[id] || { total: 0, pairs: [] }, o: opp[id] || [], b: boostOf(id) }))
       .sort((x, y) => y.c.total - x.c.total || (y.o[0] ? y.o[0].score : 0) - (x.o[0] ? x.o[0].score : 0) || (y.s.vPct || 0) - (x.s.vPct || 0));
     const dot = (pid) => `<span class="dot" style="background:#${esc((state.players[pid] || {}).color || '999')}"></span>`;
-    const tip = ({ c, o }) => [c.total ? comboTip(c) : '', o.length ? oppTip(o) : ''].filter(Boolean).join('\n\n');
+    const tip = ({ c, o, b }) => [c.total ? comboTip(c) : '', o.length ? oppTip(o) : '', b ? boostTip(b) : ''].filter(Boolean).join('\n\n');
     const empty = myComboIds().length ? '' : '<div class="meta">選了第一張牌之後才會算「組合」</div>';
     return `<h4>牌包組合（跟你已選 / 已打出的牌）</h4>${empty}
-      <table class="heat combo"><thead><tr><th></th><th>選</th><th>組合</th><th class="an">搭配</th><th>對手要</th></tr></thead><tbody>
+      <table class="heat combo"><thead><tr><th></th><th>選</th><th>組合</th><th class="an">搭配</th><th>對手要</th><th title="強搭配以上的搭檔數；★ = 有引擎級">潛力</th></tr></thead><tbody>
       ${rows
         .map(
-          ({ id, s, c, o }) =>
-            `<tr title="${esc(tip({ c, o }))}"><td class="an">${esc(cardName(id))}</td><td>${esc(pct(s.vPct))}</td><td class="${
+          ({ id, s, c, o, b }) =>
+            `<tr title="${esc(tip({ c, o, b }))}"><td class="an">${esc(cardName(id))}</td><td>${esc(pct(s.vPct))}</td><td class="${
               c.total >= COMBO_MIN ? 'cmb' : 'alt'
             }">${c.total ? '+' + c.total.toFixed(1) : ''}</td><td class="an alt">${esc(c.pairs[0] ? cardName(c.pairs[0].with) : '')}</td><td class="opp">${o
               .map((h) => `${dot(h.pid)}${h.score.toFixed(1)}`)
-              .join(' ')}</td></tr>`
+              .join(' ')}</td><td class="alt">${esc(boostText(b))}</td></tr>`
         )
         .join('')}</tbody></table>
-      <div class="meta">選：單卡在頂尖玩家間的選牌價值。組合：看最好的一組兩張（其他配對打 0.25 折），用 agricola-bga.taiwan.im 的搭配評分：3 引擎級、2 強搭配、1 小幫助；沒評過的是規則推估（最多 1.9）。對手要：跟對手已打出（×1）或確定 / 猜測在手上（×0.7）的牌有強搭配以上（≥ 1.4），可以考慮搶走。滑鼠移到列上看原因</div>`;
+      <div class="meta">選：單卡在頂尖玩家間的選牌價值。組合：看最好的一組兩張（其他配對打 0.25 折），用 agricola-bga.taiwan.im 的搭配評分：3 引擎級、2 強搭配、1 小幫助；沒評過的是規則推估（最多 1.9）。對手要：跟對手已打出（×1）或確定 / 猜測在手上（×0.7）的牌有強搭配以上（≥ 1.4），可以考慮搶走。潛力：這張在網站上有幾個強搭配以上的搭檔（★ = 有引擎級），還沒選牌時可以參考。滑鼠移到列上看原因</div>
+      ${pilePairsHtml()}`;
   };
 
   const pushAssist = (heats, holdings) => {
@@ -798,6 +844,8 @@
           statSpec[id].combo = { text: conv(`組+${c.total.toFixed(1)}`), level: c.total >= 2 ? 'c-high' : 'c-mid' };
           statSpec[id].tip += '\n\n' + comboTip(c);
         }
+        const b = boostOf(id);
+        if (b && state.currentPile.includes(id)) statSpec[id].tip += '\n\n' + boostTip(b);
         const o = opp[id];
         if (o) {
           statSpec[id].opp = { text: conv(`對手要${o[0].score.toFixed(1)}`), color: (state.players[o[0].pid] || {}).color || '' };

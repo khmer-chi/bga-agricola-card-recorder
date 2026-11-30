@@ -178,6 +178,25 @@ assert.match(famHeat.ActionWishChildren.cards.find((c) => c.pid === 'p1').label,
   const within = A.combosWithin(['carver', 'pottery', 'freemason', 'other'], ctx, 1);
   assert.deepStrictEqual(within.map((p) => [p.a, p.b, p.score]), [['pottery', 'freemason', 3], ['carver', 'freemason', 1]]);
   assert.strictEqual(A.combosWithin(['carver', 'pottery', 'freemason'], ctx, 2).length, 1);
+
+  // 牌包內的組合：能不能一起拿
+  const vp = { pottery: 0.9, freemason: 0.5, carver: 0.3, other: 0.95, o2: 0.8, o3: 0.7, o4: 0.6 };
+  const base = { vPct: (id) => vp[id], quota: { occupation: 1, minor: 1 }, players: 4, min: 2 };
+  const ty = (m) => (id) => m[id] || 'minor';
+  // 一張職業一張次要 → 這輪都能拿
+  const both = A.pilePairs({ ...base, pile: ['pottery', 'freemason'], typeOf: ty({ freemason: 'occupation' }), turn: 1, total: 7 }, ctx);
+  assert.strictEqual(both[0].mode, 'both');
+  // 同類型、7 張、第 1 輪：回來時剩 3 張；freemason 前面有 other、o2、o3、o4 四張更好的（≥ 3 位對手）→ 可能繞回
+  const pile7 = ['pottery', 'freemason', 'other', 'o2', 'o3', 'o4', 'carver'];
+  const w = A.pilePairs({ ...base, pile: pile7, typeOf: ty({}), turn: 1, total: 7 }, ctx)[0];
+  assert.deepStrictEqual([w.take, w.leave, w.mode, w.returnsAt], ['pottery', 'freemason', 'wheel', 5]);
+  // 前面更好的牌不夠 3 張 → 大概會被拿走
+  vp.o3 = 0.1; vp.o4 = 0.1;
+  assert.strictEqual(A.pilePairs({ ...base, pile: pile7, typeOf: ty({}), turn: 1, total: 7 }, ctx)[0].mode, 'unlikely');
+  // 第 4 輪：4 + 4 > 7，不會再回來 → 只能拿一張
+  assert.strictEqual(A.pilePairs({ ...base, pile: pile7, typeOf: ty({}), turn: 4, total: 7 }, ctx)[0].mode, 'once');
+  // 評分不到門檻不列
+  assert.strictEqual(A.pilePairs({ ...base, pile: ['carver', 'freemason'], typeOf: ty({}), turn: 1, total: 7 }, ctx).length, 0);
 }
 
 // ---------- 整合：content.js 收到 assistMode 後送出熱度與卡片統計 ----------
