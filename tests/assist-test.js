@@ -92,6 +92,59 @@ assert.deepStrictEqual(famHeat.ActionUrgentWishChildren.byPlayer, { p1: 1, p2: 1
 assert.strictEqual(famHeat.ActionWishChildren.mine, 1);
 assert.match(famHeat.ActionWishChildren.cards.find((c) => c.pid === 'p1').label, /房間 3 > 家人 2/);
 
+// ---------- 組合 ----------
+// 產 / 用：exchange 前面是花掉的，for 後面是拿到的
+{
+  const f = A.resourceFlows(['Each time you use __Forest__, you can exchange 1 <WOOD> for 2 <FOOD>.']);
+  assert.deepStrictEqual([...f.consume], ['WOOD']);
+  assert.deepStrictEqual([...f.produce], ['FOOD']);
+  const g = A.resourceFlows(['When you play this card, you immediately get 2 <STONE>.']);
+  assert.deepStrictEqual([...g.produce], ['STONE']);
+  assert.strictEqual(g.consume.size, 0);
+}
+{
+  const cstats = {
+    quarry: { zh: '採石工', routes: { cardScore: 0, animals: 0, crops: 0, stoneHouse: 0.9, family5: 0.7 }, cost: [[]] },
+    mason: { zh: '石匠', routes: { cardScore: 0, animals: 0, crops: 0, stoneHouse: 0.8, family5: 0.7 }, cost: [{ stone: 2 }] },
+    sower: { zh: '播種者', routes: { cardScore: 0, animals: 0, crops: 0.9, stoneHouse: 0.1, family5: 0.7 }, cost: [[]] },
+    sower2: { zh: '播種者二', routes: { cardScore: 0, animals: 0, crops: 0.8, stoneHouse: 0.1, family5: 0.7 }, cost: [[]] },
+    sheep: { zh: '牧羊人', routes: { cardScore: 0, animals: 0.9, crops: 0, stoneHouse: 0.1, family5: 0.7 }, cost: [[]] },
+  };
+  const cdesc = {
+    quarry: ['When you play this card, you immediately get 2 <STONE>.'],
+    mason: ['Each time you renovate, you can pay 1 <STONE> to get 2 <FOOD>.'],
+    sower: ['Each time you __Sow__, you get 1 <FOOD>.'],
+    sower2: ['After you __Sow__, get 1 <GRAIN>.'],
+    sheep: ['Each time you use __Fishing__, get 1 <SHEEP>.'],
+  };
+  const comboActions = [...actions, { id: 'ActionGrainUtilization', name: 'Grain Utilization', zh: '穀物利用' }, { id: 'ActionCultivation', name: 'Cultivation', zh: '耕作' }];
+  const ctx = {
+    stats: cstats,
+    mean: A.routeMean(cstats),
+    descOf: (id) => cdesc[id] || [],
+    tokenIndex: A.buildTokenIndex(comboActions),
+    nameOf: (id) => cstats[id].zh,
+    actionName: (id) => comboActions.find((a) => a.id === id).zh,
+  };
+  const qm = A.comboPair('quarry', 'mason', ctx);
+  assert.ok(qm.reasons.some((r) => /同走石屋路線/.test(r)), '同路線');
+  assert.ok(qm.reasons.includes('採石工產石頭 → 石匠用'), '一張產一張用：' + qm.reasons);
+  const ss = A.comboPair('sower', 'sower2', ctx);
+  assert.ok(ss.reasons.includes('都用糧食生產、耕作'), '同概念（播種）只算一次：' + ss.reasons);
+  assert.ok(ss.score <= 0.8 + 0.6, '播種對到兩格只加一次 0.6');
+  assert.ok(ss.score < A.comboPair('quarry', 'mason', ctx).score + 1, 'sanity');
+  const qs = A.comboPair('quarry', 'sheep', ctx);
+  assert.strictEqual(qs.score, 0, '不同路線、沒共用、沒產用 → 0');
+  const best = A.comboFor('quarry', ['mason', 'sheep', 'quarry'], ctx);
+  assert.deepStrictEqual(best.pairs.map((p) => p.with), ['mason'], '自己不跟自己配；0 分的不列');
+  assert.strictEqual(best.total, qm.score);
+  // 總分以最好的一組為主，其他配對打 0.25 折
+  const two = A.comboFor('sower', ['sower2', 'quarry', 'sheep'], ctx);
+  const top = two.pairs[0].score;
+  const rest = two.pairs.slice(1).reduce((t, p) => t + p.score, 0);
+  assert.strictEqual(two.total, Math.round((top + 0.25 * rest) * 10) / 10);
+}
+
 // ---------- 整合：content.js 收到 assistMode 後送出熱度與卡片統計 ----------
 (async () => {
   const run = async (mode) => {

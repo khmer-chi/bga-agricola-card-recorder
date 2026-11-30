@@ -142,6 +142,8 @@
     .agr-stat.s-high { background: #3a7d44; }
     .agr-stat.s-mid { background: #8a7a5c; }
     .agr-stat.s-low { background: #9b5a4a; }
+    .agr-stat .agr-stat-combo { margin-left: 4px; padding: 0 4px; border-radius: 7px; background: #8e6bb8; color: #fff; }
+    .agr-stat .agr-stat-combo.c-high { background: #6a3d9a; }
     .agr-stat-host { position: relative; }
   `;
   let assistSpec = null; // { heat: {actionId: {text, level, tip, mine}}, stats: {cardId: {text, level, tip}} }
@@ -213,7 +215,7 @@
           host.appendChild(el);
         }
         el.className = `agr-stat ${s.level}`;
-        el.textContent = s.text;
+        el.innerHTML = `${esc(s.text)}${s.combo ? `<span class="agr-stat-combo ${s.combo.level}">${esc(s.combo.text)}</span>` : ''}`;
         el.title = s.tip;
       }
     }

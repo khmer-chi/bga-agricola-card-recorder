@@ -5,7 +5,7 @@
 // 是否啟用由 inject.js 判斷（重播、朋友局、不計分局才啟用；排名賽與競技場停用）。
 (() => {
   const API_BASE = 'https://agricola-bga.taiwan.im/api/v1';
-  const CACHE_KEY = 'agr-assist-cards';
+  const CACHE_KEY = 'agr-assist-cards-v2'; // v2：多了 routes / cost（組合用）
   const CACHE_TTL = 12 * 60 * 60 * 1000;
 
   // 熱度權重：對手已打出的卡最確定，推論出的手牌依確定程度遞減；state = 農場狀態造成的需求
@@ -114,6 +114,131 @@
     return heat;
   };
 
+  // ---------- 組合：輪抽時，牌包裡的牌跟我已選 / 已打出的牌搭不搭 ----------
+  // 純規則推估（還沒有成對的對局統計）：
+  //  1. 路線相近：API 的 routes（每條路線的傾向）先減掉全卡平均再算 cosine
+  //  2. 用到同一個行動格：效果文字的 __行動格__ 對到同一格，每次去都兩張一起觸發
+  //  3. 一張產、一張用：A 效果產出的資源剛好是 B 效果要花掉的（費用不算：建材到處都拿得到；食物也不算：每張都跟食物有關）
+  const ROUTE_KEYS = ['cardScore', 'animals', 'crops', 'stoneHouse', 'family5'];
+  const ROUTE_ZH = { cardScore: '卡片得分', animals: '動物', crops: '作物', stoneHouse: '石屋', family5: '五人家庭' };
+  const RES = ['WOOD', 'CLAY', 'REED', 'STONE', 'GRAIN', 'VEGETABLE', 'FOOD', 'SHEEP', 'PIG', 'CATTLE'];
+  const RES_ZH = { WOOD: '木材', CLAY: '黏土', REED: '蘆葦', STONE: '石頭', GRAIN: '穀物', VEGETABLE: '蔬菜', FOOD: '食物', SHEEP: '羊', PIG: '豬', CATTLE: '牛' };
+  // 同路線只是傾向：單靠它（最多 0.4）不到顯示門檻 0.5，要有實際連動（共用行動格、產→用）才會出現組合
+  const COMBO_W = { route: 0.4, space: 0.6, flow: 0.5, maxSpace: 1.2, maxFlow: 1, others: 0.25 };
+
+  const resTokens = (text) => [...String(text).matchAll(/<([A-Z_]+)>/g)].map((m) => m[1]).filter((r) => RES.includes(r));
+  const CONSUME = /\b(pay|pays|paying|exchange|exchanges|discard|return|spend|convert|turn)\b/i;
+  const SPLIT = /\b(for|into|to receive|to get|and get|then get)\b/i;
+  const PRODUCE = /\b(get|gets|receive|receives|gain|gains|harvest|take|takes)\b/i;
+
+  // 一張卡的效果會產出 / 花掉哪些資源（從英文效果文字推估）
+  const resourceFlows = (descLines) => {
+    const produce = new Set();
+    const consume = new Set();
+    for (const line of descLines || []) {
+      for (const sentence of String(line).split(/[.;]/)) {
+        const c = sentence.match(CONSUME);
+        if (c) {
+          const rest = sentence.slice(c.index);
+          const cut = rest.search(SPLIT);
+          resTokens(cut < 0 ? rest : rest.slice(0, cut)).forEach((r) => consume.add(r));
+          if (cut >= 0) resTokens(rest.slice(cut)).forEach((r) => produce.add(r));
+          continue;
+        }
+        const p = sentence.match(PRODUCE);
+        if (p) resTokens(sentence.slice(p.index)).forEach((r) => produce.add(r));
+      }
+    }
+    return { produce, consume };
+  };
+
+  // 全卡 routes 的平均（拿來置中，不然每張都偏 family5，彼此看起來都很像）
+  const routeMean = (stats) => {
+    const sum = Object.fromEntries(ROUTE_KEYS.map((k) => [k, 0]));
+    let n = 0;
+    for (const s of Object.values(stats || {})) {
+      if (!s || !s.routes) continue;
+      n++;
+      for (const k of ROUTE_KEYS) sum[k] += Number(s.routes[k]) || 0;
+    }
+    return Object.fromEntries(ROUTE_KEYS.map((k) => [k, n ? sum[k] / n : 0]));
+  };
+
+  const routeMatch = (ra, rb, mean) => {
+    if (!ra || !rb) return null;
+    const a = ROUTE_KEYS.map((k) => (Number(ra[k]) || 0) - mean[k]);
+    const b = ROUTE_KEYS.map((k) => (Number(rb[k]) || 0) - mean[k]);
+    const dot = a.reduce((t, x, i) => t + x * b[i], 0);
+    const na = Math.hypot(...a);
+    const nb = Math.hypot(...b);
+    if (!na || !nb) return null;
+    // 兩張卡都高於平均最多的那條路線，用來說明
+    let best = null;
+    ROUTE_KEYS.forEach((k, i) => {
+      if (a[i] > 0 && b[i] > 0 && (!best || a[i] * b[i] > best.v)) best = { k, v: a[i] * b[i] };
+    });
+    return { cos: dot / (na * nb), route: best && best.k };
+  };
+
+  /**
+   * 兩張卡的組合分數。ctx = { stats, descOf, tokenIndex, mean, nameOf, actionName }
+   * 回傳 { score, reasons: [文字] }
+   */
+  const comboPair = (a, b, ctx) => {
+    const sa = (ctx.stats && ctx.stats[a]) || {};
+    const sb = (ctx.stats && ctx.stats[b]) || {};
+    const reasons = [];
+    let score = 0;
+
+    const rm = routeMatch(sa.routes, sb.routes, ctx.mean);
+    if (rm && rm.cos >= 0.5 && rm.route) {
+      score += COMBO_W.route * rm.cos;
+      reasons.push(`同走${ROUTE_ZH[rm.route]}路線`);
+    }
+
+    if (ctx.tokenIndex) {
+      // 以「概念」計數（例如「播種」同時對到穀物利用與耕作，只算一次）
+      const concepts = (id) =>
+        new Set((ctx.descOf(id) || []).flatMap((l) => [...String(l).matchAll(/__(.+?)__/g)].map((m) => norm(m[1]))).filter((t) => ctx.tokenIndex[t]));
+      const ca = concepts(a);
+      const shared = [...concepts(b)].filter((t) => ca.has(t));
+      if (shared.length) {
+        score += Math.min(COMBO_W.maxSpace, COMBO_W.space * shared.length);
+        const spaces = [...new Set(shared.flatMap((t) => ctx.tokenIndex[t]))];
+        const names = [...new Set(spaces.map((id) => (ctx.actionName ? ctx.actionName(id) : id)))];
+        reasons.push(`都用${names.join('、')}`);
+      }
+    }
+
+    const fa = resourceFlows(ctx.descOf(a));
+    const fb = resourceFlows(ctx.descOf(b));
+    let flow = 0;
+    for (const [from, to, f1, f2] of [[a, b, fa, fb], [b, a, fb, fa]]) {
+      const named = [];
+      for (const r of f1.produce) {
+        if (r === 'FOOD' || !f2.consume.has(r)) continue;
+        flow += COMBO_W.flow;
+        named.push(RES_ZH[r]);
+      }
+      if (named.length) reasons.push(`${ctx.nameOf(from)}產${named.join('、')} → ${ctx.nameOf(to)}用`);
+    }
+    score += Math.min(COMBO_W.maxFlow, flow);
+    return { score: Math.round(score * 10) / 10, reasons };
+  };
+
+  // 一張候選卡跟我所有已選 / 已打出的牌的組合。重點是「最好的那一組兩張」：
+  // 總分 = 最好的配對 + 其他配對 × 0.25（手牌越多不會無限變大）
+  const comboFor = (cardId, mineIds, ctx) => {
+    const pairs = mineIds
+      .filter((m) => m !== cardId)
+      .map((m) => ({ with: m, ...comboPair(cardId, m, ctx) }))
+      .filter((p) => p.score > 0)
+      .sort((x, y) => y.score - x.score);
+    const rest = pairs.slice(1).reduce((t, p) => t + p.score, 0);
+    const total = pairs.length ? Math.round((pairs[0].score + COMBO_W.others * rest) * 10) / 10 : 0;
+    return { total, pairs };
+  };
+
   // ---------- 卡片統計 API ----------
 
   const fetchAllCards = async () => {
@@ -131,6 +256,8 @@
         points: c.s ? c.s.points : null,
         round: c.s ? c.s.round : null,
         vSeen: c.s ? c.s.vSeen : 0,
+        routes: (c.s && c.s.routes) || null,
+        cost: c.cost || null,
       };
     }
     return { stats, meta, fetchedAt: Date.now() };
@@ -155,7 +282,7 @@
     }
   };
 
-  const api = { WEIGHT, NOW_STATUSES, ALIASES, buildTokenIndex, spacesForCard, stateDemands, computeHeat, loadCardStats, API_BASE };
+  const api = { WEIGHT, NOW_STATUSES, ALIASES, resourceFlows, routeMean, routeMatch, comboPair, comboFor, buildTokenIndex, spacesForCard, stateDemands, computeHeat, loadCardStats, API_BASE };
   globalThis.AgrAssist = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();
