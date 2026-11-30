@@ -53,7 +53,9 @@ BGA（Board Game Arena）農家樂的瀏覽器擴充功能（Chrome MV3，另有
 - 農場狀態從畫面讀（`gamedatas.meeples` 不會隨遊戲更新）：還沒出生的家人在 `#reserve_<pid>_farmer`，家人數 = 5 − 數量；房間是 `#board-<pid>` 裡的 `meeple-roomWood/Clay/Stone`。inject.js 每 2 秒讀一次，有變才送 `boardState`。生育條件在 `assist.js` 的 `stateDemands`。
 - 輪抽牌包的卡在 `#draft-container`，元素 id 就是卡片 id。
 - 組合（`assist.js` `comboPair` / `comboFor`，content.js `computeCombos`）：牌包 `state.currentPile` 的每張卡對我的 `state.mine` + 我打出的牌。**以 taiwan.im 的搭配評分為準**（API 卡片的 `combo`：文字規則找候選 + 多 agent 評分，`r` 3 引擎級 / 2 強搭配 / 1 小幫助，評 0 的已拿掉；沒評過的 `r: null`，分數用規則 `sc` 壓到 0.4–1.9）。A、B 任一張的 `combo` 列表有對方就用；兩張都有 `combo` 欄位但沒列 → 0。只有舊快取（沒有 `combo` 欄位）時才退回舊規則：共用行動格 0.6、產→用 0.5、路線 0.4。總分 = 最好配對 + 其他 × 0.25，`COMBO_MIN` 0.5 才顯示，≥ 2 用深色徽章。API 快取 key `agr-assist-cards-v3`。
-- 重播的已知限制：記牌狀態依牌桌存在 storage，同一場重播再看一次時 `state.mine` 已經是上次看完的整副手牌，所以第 1 輪就會算出組合；實戰不受影響。
+- 對手要（`assist.js` `comboAgainst`，content.js `computeOppCombos`）：牌包每張卡對每位對手的 已打出（w 1）/ 確定、猜測（w 0.7）的牌，取 `comboPair × w` 最好的一組，≥ `OPP_COMBO_MIN` 1.4 才標（等於只標強搭配以上；「可能」不算）。statSpec 多 `opp: { text, color }`，inject.js 畫紅色 `.agr-stat-opp`。
+- 我的組合（`assist.js` `combosWithin`，content.js `myCombosHtml`）：`myComboIds()` 兩兩配對，≥ 1 的前 8 組，整局都顯示。
+- 重播一律從空狀態開始（storage key 加 `:replay`，不讀也不覆蓋實戰紀錄），所以重播第 1 輪不會有組合。
 - 訊息：inject → content `assistMode`；content → inject `assist`（`{enabled, heat: {actionId: {text, level, tip, mine}}, stats: {cardId: {text, level, tip}}}`）。
 
 ## 推論規則

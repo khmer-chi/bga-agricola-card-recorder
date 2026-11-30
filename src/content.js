@@ -363,6 +363,7 @@
     table.heat .tot { font-weight: bold; color: #b02e1f; }
     table.heat .alt { color: #9b8a70; }
     table.heat .cmb { font-weight: bold; color: #6a3d9a; }
+    table.heat td.opp { color: #b23a2e; font-weight: bold; white-space: nowrap; }
     table.combo td.an { max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
     .heat-switch { float: right; }
     .heat-switch button { font: inherit; font-size: 11px; padding: 0 6px; margin-left: 2px; border: 1px solid #c9b58e; border-radius: 8px;
@@ -643,11 +644,10 @@
   const COMBO_MIN = 0.5; // 低於這個不顯示
   let comboCtxCache = null; // { stats, mean }
   const myComboIds = () => [...new Set([...state.mine, ...Object.keys(state.played).filter((id) => state.played[id] === state.myId)])];
-  const computeCombos = () => {
-    if (!assistOn() || !assistStats || !state.currentPile.length) return {};
+  const comboCtx = () => {
     if (!comboCtxCache || comboCtxCache.stats !== assistStats.stats) comboCtxCache = { stats: assistStats.stats, mean: Assist.routeMean(assistStats.stats) };
     const byId = Object.fromEntries((state.actions || []).map((a) => [a.id, a]));
-    const ctx = {
+    return {
       stats: assistStats.stats,
       mean: comboCtxCache.mean,
       descOf,
@@ -655,11 +655,64 @@
       nameOf: cardName,
       actionName: (id) => (byId[id] ? actionName(byId[id]) : id),
     };
+  };
+  const computeCombos = () => {
+    if (!assistOn() || !assistStats || !state.currentPile.length) return {};
+    const ctx = comboCtx();
     const mine = myComboIds();
     const out = {};
     if (!mine.length) return out;
     for (const id of state.currentPile) if (!mine.includes(id)) out[id] = Assist.comboFor(id, mine, ctx);
     return out;
+  };
+
+  // 對手要：牌包裡的牌跟對手已打出（1）/ 確定、猜測在手上（0.7）的牌，最好一組 ≥ OPP_COMBO_MIN 才標。
+  // 「可能」不算（候選太多）；小幫助（1 分）也不算，只標強搭配以上，避免滿版都是。
+  const OPP_COMBO_MIN = 1.4;
+  const OPP_W = { played: 1, certain: 0.7, guessed: 0.7 };
+  const computeOppCombos = (holdings) => {
+    if (!assistOn() || !assistStats || !state.currentPile.length || !holdings) return {};
+    const ctx = comboCtx();
+    const byOpp = {};
+    const add = (pid, id, status) => {
+      if (pid === state.myId) return;
+      (byOpp[pid] = byOpp[pid] || []).push({ id, w: OPP_W[status], status });
+    };
+    for (const [id, pid] of Object.entries(state.played)) add(pid, id, 'played');
+    for (const [pid, ids] of Object.entries(holdings.certain)) for (const id of ids) add(pid, id, 'certain');
+    for (const [pid, ids] of Object.entries(holdings.guessed)) for (const id of ids) add(pid, id, 'guessed');
+    const out = {};
+    for (const id of state.currentPile) {
+      const hits = Object.entries(byOpp)
+        .map(([pid, list]) => ({ pid, ...Assist.comboAgainst(id, list, ctx) }))
+        .filter((h) => h.score >= OPP_COMBO_MIN)
+        .sort((x, y) => y.score - x.score);
+      if (hits.length) out[id] = hits;
+    }
+    return out;
+  };
+  const oppTip = (hits) =>
+    conv('對手要（跟對手的牌搭）：\n') +
+    hits.map((h) => `・${pname(h.pid)}：${cardName(h.with)}（${conv(STATUS_LABEL[h.status])}）${h.score.toFixed(1)}：${conv(h.reasons.join('；'))}`).join('\n');
+
+  // 我自己的牌（手牌 + 已打出）彼此的組合，打牌階段決定先打哪張用
+  const MY_COMBO_MIN = 1;
+  const myCombosHtml = () => {
+    if (!assistOn() || !assistStats) return '';
+    const ids = myComboIds();
+    if (ids.length < 2) return '';
+    const list = Assist.combosWithin(ids, comboCtx(), MY_COMBO_MIN).slice(0, 8);
+    if (!list.length) return '';
+    const mark = (id) => (state.played[id] === state.myId ? conv('（已打出）') : '');
+    return `<h4>我的組合（手牌 + 已打出）</h4>
+      <table class="heat combo"><tbody>${list
+        .map(
+          (p) =>
+            `<tr title="${esc(conv(p.reasons.join('；')))}"><td class="an">${esc(cardName(p.a))}${mark(p.a)} ＋ ${esc(cardName(p.b))}${mark(p.b)}</td><td class="${
+              p.score >= 2 ? 'cmb' : 'alt'
+            }">${p.score.toFixed(1)}</td><td class="an alt">${esc(conv(p.reasons[0] || ''))}</td></tr>`
+        )
+        .join('')}</tbody></table>`;
   };
   const comboTip = (c) =>
     conv(`組合（跟你已選 / 已打出的牌）：+${c.total.toFixed(1)}\n`) +
@@ -669,27 +722,32 @@
       .join('\n');
 
   // 面板：眼前牌包的「單卡強度 vs 組合」對照
-  const comboTableHtml = () => {
+  const comboTableHtml = (holdings) => {
     if (!assistOn() || !assistStats || !state.currentPile.length) return '';
     const combos = computeCombos();
+    const opp = computeOppCombos(holdings);
     const rows = state.currentPile
-      .map((id) => ({ id, s: assistStats.stats[id] || {}, c: combos[id] || { total: 0, pairs: [] } }))
-      .sort((x, y) => y.c.total - x.c.total || (y.s.vPct || 0) - (x.s.vPct || 0));
-    if (!myComboIds().length) return `<h4>牌包組合</h4><div class="empty">選了第一張牌之後才會算組合</div>`;
-    return `<h4>牌包組合（跟你已選 / 已打出的牌）</h4>
-      <table class="heat combo"><thead><tr><th></th><th>選</th><th>組合</th><th class="an">搭配</th></tr></thead><tbody>
+      .map((id) => ({ id, s: assistStats.stats[id] || {}, c: combos[id] || { total: 0, pairs: [] }, o: opp[id] || [] }))
+      .sort((x, y) => y.c.total - x.c.total || (y.o[0] ? y.o[0].score : 0) - (x.o[0] ? x.o[0].score : 0) || (y.s.vPct || 0) - (x.s.vPct || 0));
+    const dot = (pid) => `<span class="dot" style="background:#${esc((state.players[pid] || {}).color || '999')}"></span>`;
+    const tip = ({ c, o }) => [c.total ? comboTip(c) : '', o.length ? oppTip(o) : ''].filter(Boolean).join('\n\n');
+    const empty = myComboIds().length ? '' : '<div class="meta">選了第一張牌之後才會算「組合」</div>';
+    return `<h4>牌包組合（跟你已選 / 已打出的牌）</h4>${empty}
+      <table class="heat combo"><thead><tr><th></th><th>選</th><th>組合</th><th class="an">搭配</th><th>對手要</th></tr></thead><tbody>
       ${rows
         .map(
-          ({ id, s, c }) =>
-            `<tr title="${esc(c.total ? comboTip(c) : '')}"><td class="an">${esc(cardName(id))}</td><td>${esc(pct(s.vPct))}</td><td class="${
+          ({ id, s, c, o }) =>
+            `<tr title="${esc(tip({ c, o }))}"><td class="an">${esc(cardName(id))}</td><td>${esc(pct(s.vPct))}</td><td class="${
               c.total >= COMBO_MIN ? 'cmb' : 'alt'
-            }">${c.total ? '+' + c.total.toFixed(1) : ''}</td><td class="an alt">${esc(c.pairs[0] ? cardName(c.pairs[0].with) : '')}</td></tr>`
+            }">${c.total ? '+' + c.total.toFixed(1) : ''}</td><td class="an alt">${esc(c.pairs[0] ? cardName(c.pairs[0].with) : '')}</td><td class="opp">${o
+              .map((h) => `${dot(h.pid)}${h.score.toFixed(1)}`)
+              .join(' ')}</td></tr>`
         )
         .join('')}</tbody></table>
-      <div class="meta">選：單卡在頂尖玩家間的選牌價值。組合：看最好的一組兩張（其他配對打 0.25 折），用 agricola-bga.taiwan.im 的搭配評分：3 引擎級、2 強搭配、1 小幫助；沒評過的是規則推估（最多 1.9）。滑鼠移到列上看原因</div>`;
+      <div class="meta">選：單卡在頂尖玩家間的選牌價值。組合：看最好的一組兩張（其他配對打 0.25 折），用 agricola-bga.taiwan.im 的搭配評分：3 引擎級、2 強搭配、1 小幫助；沒評過的是規則推估（最多 1.9）。對手要：跟對手已打出（×1）或確定 / 猜測在手上（×0.7）的牌有強搭配以上（≥ 1.4），可以考慮搶走。滑鼠移到列上看原因</div>`;
   };
 
-  const pushAssist = (heats) => {
+  const pushAssist = (heats, holdings) => {
     const heat = heats && heats[heatMode];
     if (!assistOn()) {
       window.postMessage({ source: SOURCE, kind: 'assist', payload: { enabled: false } }, window.location.origin);
@@ -715,6 +773,7 @@
     // 卡片統計：眼前的牌包與我的手牌；牌包裡的牌另外算跟我已選 / 已打出的牌的組合
     const statSpec = {};
     const combos = computeCombos();
+    const opp = computeOppCombos(holdings);
     if (assistStats) {
       for (const id of [...state.currentPile, ...state.mine]) {
         const s = assistStats.stats[id];
@@ -732,6 +791,11 @@
         if (c && c.total >= COMBO_MIN) {
           statSpec[id].combo = { text: conv(`組+${c.total.toFixed(1)}`), level: c.total >= 2 ? 'c-high' : 'c-mid' };
           statSpec[id].tip += '\n\n' + comboTip(c);
+        }
+        const o = opp[id];
+        if (o) {
+          statSpec[id].opp = { text: conv(`對手要${o[0].score.toFixed(1)}`), color: (state.players[o[0].pid] || {}).color || '' };
+          statSpec[id].tip += '\n\n' + oppTip(o);
         }
       }
     }
@@ -787,7 +851,7 @@
     const { certain, possible, discarded } = holdings;
     pushGhosts(holdings);
     const heats = computeAssist(holdings);
-    if (Assist) pushAssist(heats);
+    if (Assist) pushAssist(heats, holdings);
 
     const playersHtml = order
       .map((pid) => {
@@ -839,7 +903,8 @@
       <div class="meta">牌桌 #${esc(state.tableId)} · ${draftStatus} · 看過 ${state.seen.length} 張</div>
       ${notes.map((n) => `<div class="meta">⚠ ${esc(n)}</div>`).join('')}
       ${assistNoteHtml()}
-      ${comboTableHtml()}
+      ${comboTableHtml(holdings)}
+      ${myCombosHtml()}
       ${heatTableHtml(heats)}
       <div class="legend">
         <span><i class="badge b-played">${BADGE.played}</i>已打出</span>

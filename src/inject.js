@@ -144,6 +144,7 @@
     .agr-stat.s-low { background: #9b5a4a; }
     .agr-stat .agr-stat-combo { margin-left: 4px; padding: 0 4px; border-radius: 7px; background: #8e6bb8; color: #fff; }
     .agr-stat .agr-stat-combo.c-high { background: #6a3d9a; }
+    .agr-stat .agr-stat-opp { margin-left: 4px; padding: 0 4px; border-radius: 7px; background: #b23a2e; color: #fff; border-left: 4px solid var(--agr-opp, #b23a2e); }
     .agr-stat-host { position: relative; }
   `;
   let assistSpec = null; // { heat: {actionId: {text, level, tip, mine}}, stats: {cardId: {text, level, tip}} }
@@ -215,7 +216,9 @@
           host.appendChild(el);
         }
         el.className = `agr-stat ${s.level}`;
-        el.innerHTML = `${esc(s.text)}${s.combo ? `<span class="agr-stat-combo ${s.combo.level}">${esc(s.combo.text)}</span>` : ''}`;
+        el.innerHTML = `${esc(s.text)}${s.combo ? `<span class="agr-stat-combo ${s.combo.level}">${esc(s.combo.text)}</span>` : ''}${
+          s.opp ? `<span class="agr-stat-opp" style="--agr-opp:#${/^[0-9a-f]{6}$/i.test(s.opp.color) ? s.opp.color : 'b23a2e'}">${esc(s.opp.text)}</span>` : ''
+        }`;
         el.title = s.tip;
       }
     }

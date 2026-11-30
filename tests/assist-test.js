@@ -166,6 +166,18 @@ assert.match(famHeat.ActionWishChildren.cards.find((c) => c.pid === 'p1').label,
   assert.strictEqual(fc.score, Math.min(1.9, 0.4 + 1.5 * 0.4), '沒評過的用規則分數');
   assert.ok(fc.reasons.some((r) => r.includes('freemason供給石頭 → carver換食物')), '反方向的理由要對調：' + fc.reasons.join('；'));
   assert.strictEqual(A.comboPair('other', 'pottery', ctx).score, 0, '網站沒列（含評 0 分的）→ 0，不再用舊規則');
+
+  // 對手要：依確定程度打折，取最好的一組
+  const vs = A.comboAgainst('pottery', [{ id: 'other', w: 1, status: 'played' }, { id: 'freemason', w: 0.7, status: 'certain' }], ctx);
+  assert.strictEqual(vs.with, 'freemason');
+  assert.strictEqual(vs.score, 2.1, '引擎級 3 × 確定 0.7');
+  assert.strictEqual(vs.status, 'certain');
+  assert.strictEqual(A.comboAgainst('pottery', [{ id: 'other', w: 1, status: 'played' }], ctx), null, '沒搭配 → null');
+
+  // 我的牌彼此的組合：由強到弱、低於門檻不列
+  const within = A.combosWithin(['carver', 'pottery', 'freemason', 'other'], ctx, 1);
+  assert.deepStrictEqual(within.map((p) => [p.a, p.b, p.score]), [['pottery', 'freemason', 3], ['carver', 'freemason', 1]]);
+  assert.strictEqual(A.combosWithin(['carver', 'pottery', 'freemason'], ctx, 2).length, 1);
 }
 
 // ---------- 整合：content.js 收到 assistMode 後送出熱度與卡片統計 ----------

@@ -263,6 +263,30 @@
     return { total, pairs };
   };
 
+  // 對手要不要這張：跟某位對手的牌（已打出 w=1、確定 / 猜測 0.7）最好的一組。
+  // holdings = [{ id, w, status }]；回傳 { score, with, status, reasons } 或 null
+  const comboAgainst = (cardId, holdings, ctx) => {
+    let best = null;
+    for (const h of holdings) {
+      if (h.id === cardId) continue;
+      const p = comboPair(cardId, h.id, ctx);
+      const score = Math.round(p.score * h.w * 10) / 10;
+      if (score > 0 && (!best || score > best.score)) best = { score, with: h.id, status: h.status, reasons: p.reasons };
+    }
+    return best;
+  };
+
+  // 一組牌彼此之間的組合（我的手牌 + 已打出），由強到弱
+  const combosWithin = (ids, ctx, min = 1) => {
+    const out = [];
+    for (let i = 0; i < ids.length; i++)
+      for (let j = i + 1; j < ids.length; j++) {
+        const p = comboPair(ids[i], ids[j], ctx);
+        if (p.score >= min) out.push({ a: ids[i], b: ids[j], ...p });
+      }
+    return out.sort((x, y) => y.score - x.score);
+  };
+
   // ---------- 卡片統計 API ----------
 
   const fetchAllCards = async () => {
@@ -307,7 +331,7 @@
     }
   };
 
-  const api = { WEIGHT, NOW_STATUSES, ALIASES, resourceFlows, routeMean, routeMatch, comboPair, comboFor, buildTokenIndex, spacesForCard, stateDemands, computeHeat, loadCardStats, API_BASE };
+  const api = { WEIGHT, NOW_STATUSES, ALIASES, resourceFlows, routeMean, routeMatch, comboPair, comboFor, comboAgainst, combosWithin, buildTokenIndex, spacesForCard, stateDemands, computeHeat, loadCardStats, API_BASE };
   globalThis.AgrAssist = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();
