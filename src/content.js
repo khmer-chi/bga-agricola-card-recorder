@@ -62,7 +62,8 @@
   const remember = (card) => {
     if (!card || !card.id) return;
     const prev = state.cards[card.id] || {};
-    state.cards[card.id] = { ...prev, ...Object.fromEntries(Object.entries(card).filter(([, v]) => v != null)) };
+    // 沒名字（或名字就是 id）的不蓋掉之前記到的名字
+    state.cards[card.id] = { ...prev, ...Object.fromEntries(Object.entries(card).filter(([k, v]) => v != null && !(k === 'name' && v === card.id))) };
   };
   const esc = (s) =>
     String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -177,7 +178,7 @@
     const notes = [];
     for (const [id, pid] of Object.entries(state.guesses)) {
       const name = (state.players[pid] || { name: pid }).name;
-      const card = (state.cards[id] && state.cards[id].name) || id;
+      const card = cardName(id);
       if (state.played[id]) {
         if (state.played[id] !== pid) {
           const by = (state.players[state.played[id]] || { name: state.played[id] }).name;
@@ -380,11 +381,12 @@
   const cardChip = (id, { extraClass = '', status = '', cands = null, tip = '', round = '' } = {}) => {
     const c = state.cards[id] || { id, name: id };
     const num = c.numbering || id.split('_')[0];
-    const title = `${c.name} (${num})${tip ? '\n' + tip : ''}`;
+    const name = cardName(id);
+    const title = `${name} (${num})${tip ? '\n' + tip : ''}`;
     const badge = BADGE[status] ? `<i class="badge b-${status}">${BADGE[status]}</i>` : '';
     return `<span class="card ${esc(c.type || '')} ${status} ${extraClass}" data-id="${esc(id)}" data-status="${esc(status)}"${
       cands ? ` data-cands="${esc(cands.join(','))}"` : ''
-    }${round ? ` data-round="${esc(round)}"` : ''} title="${esc(title)}">${esc(c.name)}<small>${esc(num)}</small>${badge}</span>`;
+    }${round ? ` data-round="${esc(round)}"` : ''} title="${esc(title)}">${esc(name)}<small>${esc(num)}</small>${badge}</span>`;
   };
 
   const byType = (ids) => {
@@ -635,7 +637,11 @@
   };
 
   const STATUS_LABEL = { played: '已打出', certain: '確定', guessed: '猜測', possible: '可能', mine: '手上', minePlayed: '已打出', state: '', stateUrgent: '' };
-  const cardName = (id) => (state.cards[id] && state.cards[id].name) || (assistStats && assistStats.stats[id] && assistStats.stats[id].zh) || id;
+  // BGA 給的名字（已翻譯）優先；沒有（或舊存檔裡名字就是 id）就用 API 的中文名，再不行才顯示 id
+  const cardName = (id) => {
+    const n = state.cards[id] && state.cards[id].name;
+    return (n && n !== id && n) || (assistStats && assistStats.stats[id] && assistStats.stats[id].zh) || id;
+  };
   // 熱度來源的說明：卡片（附確定程度）或農場狀態（例如「可生育」）
   const sourceLabel = (c) =>
     c.cardId ? `${cardName(c.cardId)}${STATUS_LABEL[c.status] ? `（${conv(STATUS_LABEL[c.status])}）` : ''}` : conv(c.label || '');

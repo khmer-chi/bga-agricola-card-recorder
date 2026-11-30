@@ -41,7 +41,8 @@
     c && typeof c === 'object' && c.id
       ? {
           id: c.id,
-          name: tr(c.name || c.id),
+          // 很多通知只帶 id / 位置沒有名字：留 null，免得把之前記到的名字蓋成 id
+          name: c.name ? tr(c.name) : null,
           type: c.type || null,
           deck: c.deck || null,
           numbering: c.numbering || null,

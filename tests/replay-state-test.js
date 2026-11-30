@@ -44,6 +44,29 @@ const run = async (isReplay) => {
   assert.match(replay.text, /我的牌（0）/, '重播：不讀存檔，從頭開始');
   assert.ok(!replay.writes.includes('agr:t:me'), '重播不會覆蓋實戰的紀錄');
   assert.deepStrictEqual(replay.store['agr:t:me'].mine, saved.mine);
+  // 卡名：後來的通知沒帶名字（name: null 或名字就是 id）時，不能把之前記到的名字蓋掉
+  {
+    const dom = new JSDOM('<!doctype html><body></body>', { url: 'https://boardgamearena.com/1/agricola?table=1', runScripts: 'outside-only', pretendToBeVisual: true });
+    const w = dom.window;
+    w.chrome = { storage: { local: { get: async () => ({}), set: async () => {} } }, runtime: { sendMessage: () => Promise.resolve() } };
+    w.localStorage.setItem('agr-rec-collapsed', 'no');
+    w.eval(fs.readFileSync(path.join(__dirname, '..', 'src', 'content.js'), 'utf8'));
+    const snap = (card) =>
+      w.dispatchEvent(new w.MessageEvent('message', { source: w, data: { source: 'agr-rec', kind: 'snapshot', payload: {
+        tableId: 'n', myId: 'me', isSpectator: false, isReplay: false, isBeginner: false, playerOrder: ['me', 'p1'],
+        players: { me: { id: 'me', name: 'me', color: 'ff0000' }, p1: { id: 'p1', name: 'p1', color: '00ff00' } },
+        playerCards: [card], hand: [], draft: [], draftTurn: 1, draftTotal: 7, draftQuota: null, actions: [] } } }));
+    snap({ id: 'A9_Plow', name: '犁', type: 'minor', pId: 'p1', location: 'inPlay' });
+    await new Promise((r) => setTimeout(r, 300));
+    snap({ id: 'A9_Plow', name: null, type: 'minor', pId: 'p1', location: 'inPlay' });
+    await new Promise((r) => setTimeout(r, 300));
+    snap({ id: 'A9_Plow', name: 'A9_Plow', type: 'minor', pId: 'p1', location: 'inPlay' });
+    await new Promise((r) => setTimeout(r, 300));
+    const chip = w.document.getElementById('agr-rec-host').shadowRoot.querySelector('.card[data-id="A9_Plow"]');
+    assert.ok(chip, '有這張牌');
+    assert.match(chip.textContent, /^犁/, '名字還是「犁」：' + chip.textContent);
+    w.close();
+  }
   console.log('replay state tests OK');
   process.exit(0);
 })().catch((e) => {
