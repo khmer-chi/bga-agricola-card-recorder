@@ -199,6 +199,36 @@ assert.match(famHeat.ActionWishChildren.cards.find((c) => c.pid === 'p1').label,
   assert.strictEqual(A.pilePairs({ ...base, pile: ['carver', 'freemason'], typeOf: ty({}), turn: 1, total: 7 }, ctx).length, 0);
 }
 
+// ---------- 同格疊加：每次使用同一格都觸發的卡 ----------
+{
+  const sp = [{ a: 'ActionDayLaborer', r: 'named' }];
+  const trig = (en) => A.selfTriggers([en], sp);
+  assert.deepStrictEqual(trig('Each time after you use the __Day Laborer__ action space, you get 1 additional <WOOD>.'), ['ActionDayLaborer']);
+  assert.deepStrictEqual(trig('On the __Day Laborer__ action space, you also get 1 <SHEEP>.'), ['ActionDayLaborer']);
+  assert.deepStrictEqual(trig('Each time another player uses the __Day Laborer__ action space, you get 1 <FOOD>.'), [], '別人用的不算');
+  assert.deepStrictEqual(A.selfTriggers(['Each time you use the __Grain Utilization__ action space while the __Fishing__ accumulation space is occupied, you get 2 <FOOD>.'], [{ a: 'ActionFishing', r: 'named' }]), [], '只當條件的不算');
+
+  const DL = ['ActionDayLaborer'];
+  const stats = {
+    exc: { trig: DL, combo: [{ id: 'loam', r: 1, sc: 0, note: '同在臨時工格疊加', why: [] }] },
+    loam: { trig: DL, combo: [] },
+    hw: { trig: DL, combo: [] },
+    seas: { trig: DL, combo: [] },
+    fish: { trig: ['ActionFishing'], combo: [] },
+  };
+  const ctx = { stats, descOf: () => [], nameOf: (id) => id, spaceZh: { ActionDayLaborer: '臨時工' } };
+  const p = A.comboPair('exc', 'loam', ctx);
+  assert.strictEqual(p.score, 1.5, '兩張同格：API 只給 1 也至少 1.5');
+  assert.match(p.reasons[0], /同格疊加：每次去臨時工兩張都觸發/);
+  assert.strictEqual(A.comboPair('exc', 'hw', ctx).score, 1.5, 'API 沒列也補上');
+  assert.strictEqual(A.comboPair('exc', 'fish', ctx).score, 0, '不同格不算');
+  assert.strictEqual(A.comboFor('hw', ['exc', 'loam'], ctx).total, 2.5, '疊第 3 張 → 2.5');
+  assert.strictEqual(A.comboFor('hw', ['exc', 'loam', 'seas'], ctx).total, 3, '第 4 張 → 3');
+  assert.deepStrictEqual(A.comboFor('hw', ['exc', 'loam'], ctx).stack.ids, ['exc', 'loam']);
+  const st = A.spaceStacks(['exc', 'loam', 'hw', 'fish'], ctx);
+  assert.deepStrictEqual(st.map((x) => [x.name, x.ids.length, x.score]), [['臨時工', 3, 2.5]]);
+}
+
 // ---------- 整合：content.js 收到 assistMode 後送出熱度與卡片統計 ----------
 (async () => {
   const run = async (mode) => {

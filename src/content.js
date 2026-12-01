@@ -660,6 +660,7 @@
       tokenIndex: (state.actions || []).length ? Assist.buildTokenIndex(state.actions) : null,
       nameOf: cardName,
       actionName: (id) => (byId[id] ? actionName(byId[id]) : id),
+      spaceZh: Object.fromEntries(((assistStats.meta && assistStats.meta.spaces) || []).map((x) => [x.id, x.zh])),
     };
   };
   const computeCombos = () => {
@@ -707,11 +708,22 @@
     if (!assistOn() || !assistStats) return '';
     const ids = myComboIds();
     if (ids.length < 2) return '';
-    const list = Assist.combosWithin(ids, comboCtx(), MY_COMBO_MIN).slice(0, 8);
-    if (!list.length) return '';
+    const ctx = comboCtx();
+    const list = Assist.combosWithin(ids, ctx, MY_COMBO_MIN).slice(0, 8);
+    // 同一格疊 3 張以上的另外列成一列（兩張的已經在配對裡）
+    const stacks = Assist.spaceStacks(ids, ctx).filter((st) => st.ids.length >= 3);
+    if (!list.length && !stacks.length) return '';
     const mark = (id) => (state.played[id] === state.myId ? conv('（已打出）') : '');
+    const stackRows = stacks
+      .map(
+        (st) =>
+          `<tr title="${esc(conv('每次去這格，這幾張全部觸發；整局去越多次越賺'))}"><td class="an">${esc(st.ids.map(cardName).join(' ＋ '))}</td><td class="cmb">${st.score.toFixed(
+            1
+          )}</td><td class="an alt">${esc(conv(`同格疊加：${st.name} ×${st.ids.length}`))}</td></tr>`
+      )
+      .join('');
     return `<h4>我的組合（手牌 + 已打出）</h4>
-      <table class="heat combo"><tbody>${list
+      <table class="heat combo"><tbody>${stackRows}${list
         .map(
           (p) =>
             `<tr title="${esc(conv(p.reasons.join('；')))}"><td class="an">${esc(cardName(p.a))}${mark(p.a)} ＋ ${esc(cardName(p.b))}${mark(p.b)}</td><td class="${
@@ -720,8 +732,12 @@
         )
         .join('')}</tbody></table>`;
   };
+  const stackLine = (st, extra) =>
+    conv(`同格疊加：${st.name} ×${st.ids.length + (extra ? 1 : 0)}（${st.score.toFixed(1)}）每次去一次全部觸發：`) +
+    st.ids.map(cardName).join('、');
   const comboTip = (c) =>
     conv(`組合（跟你已選 / 已打出的牌）：+${c.total.toFixed(1)}\n`) +
+    (c.stack ? stackLine(c.stack, true) + '\n' : '') +
     c.pairs
       .slice(0, 4)
       .map((p) => `・${cardName(p.with)} ${p.score.toFixed(1)}：${conv(p.reasons.join('；') || '')}`)
@@ -790,7 +806,7 @@
           ({ id, s, c, o, b }) =>
             `<tr title="${esc(tip({ c, o, b }))}"><td class="an">${esc(cardName(id))}</td><td>${esc(pct(s.vPct))}</td><td class="${
               c.total >= COMBO_MIN ? 'cmb' : 'alt'
-            }">${c.total ? '+' + c.total.toFixed(1) : ''}</td><td class="an alt">${esc(c.pairs[0] ? cardName(c.pairs[0].with) : '')}</td><td class="opp">${o
+            }">${c.total ? '+' + c.total.toFixed(1) : ''}</td><td class="an alt">${esc(c.stack && c.stack.score >= (c.pairs[0] ? c.pairs[0].score : 0) ? conv(`${c.stack.name}×${c.stack.ids.length + 1}`) : c.pairs[0] ? cardName(c.pairs[0].with) : '')}</td><td class="opp">${o
               .map((h) => `${dot(h.pid)}${h.score.toFixed(1)}`)
               .join(' ')}</td><td class="alt">${esc(boostText(b))}</td></tr>`
         )

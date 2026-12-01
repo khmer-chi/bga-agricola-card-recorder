@@ -5,7 +5,7 @@
 // 是否啟用由 inject.js 判斷（重播、朋友局、不計分局才啟用；排名賽與競技場停用）。
 (() => {
   const API_BASE = 'https://agricola-bga.taiwan.im/api/v1';
-  const CACHE_KEY = 'agr-assist-cards-v4'; // v4：多了 boost（搭配潛力）；v3 加了 combo
+  const CACHE_KEY = 'agr-assist-cards-v5'; // v5：多了 trig（同格疊加）；v4 boost；v3 combo
   const CACHE_TTL = 12 * 60 * 60 * 1000;
 
   // 熱度權重：對手已打出的卡最確定，推論出的手牌依確定程度遞減；state = 農場狀態造成的需求
@@ -206,7 +206,53 @@
     return { score: ratedScore(e), reasons: [head, ...detail], rated: e.r != null };
   };
 
+  // ---------- 同格疊加：好幾張「每次你使用某格都觸發」的卡 ----------
+  // 一個工人去一次就全部觸發，整局去 2 次以上效益更大；張數越多這格越值得每輪搶。
+  // taiwan.im 把這類當「各自加總」只給 1 分（或沒列），這裡另外補一個下限：2 張 1.5、3 張 2.5、4 張以上 3。
+  const STACK = (n) => (n >= 4 ? 3 : n === 3 ? 2.5 : n === 2 ? 1.5 : 0);
+  const TRIG = /\b(?:each time|every time|whenever)\b|\bon the __[^_]+__ action space, you\b/i;
+  const OTHERS = /\b(?:another player|other players?|an opponent)\b/i;
+  // 這張卡「自己使用時每次觸發」的行動格：觸發句裡 use 直接點名的格子（"Day Laborer" → ActionDayLaborer），
+  // 再跟 API spaces 直接點名的取交集。只當條件（「…時如果釣魚有人」）或「上方的格子」不算。
+  const USE = /\buse[sd]?\s+(?:the\s+|a\s+|an\s+|any\s+of\s+the\s+|either\s+the\s+)?((?:__[^_]+__(?:\s*(?:,|or|and|\/)\s*)?)+)/gi;
+  const ON = /\bon the ((?:__[^_]+__)) action space, you\b/gi;
+  const selfTriggers = (descEn, spaces) => {
+    const named = (spaces || []).filter((x) => x && x.r === 'named').map((x) => x.a);
+    if (!named.length) return [];
+    const hit = new Set();
+    for (const t of [].concat(descEn || []).join(' ').split(/(?<=\.)\s+/)) {
+      if (!TRIG.test(t) || OTHERS.test(t)) continue;
+      for (const re of [USE, ON])
+        for (const m of t.matchAll(re))
+          for (const k of m[1].matchAll(/__([^_]+)__/g)) hit.add('Action' + k[1].replace(/[^A-Za-z0-9]/g, ''));
+    }
+    return named.filter((a) => hit.has(a));
+  };
+  const trigOf = (id, ctx) => (ctx.stats && ctx.stats[id] && ctx.stats[id].trig) || [];
+  const spaceName = (id, ctx) => (ctx.spaceZh && ctx.spaceZh[id]) || (ctx.actionName ? ctx.actionName(id) : id);
+  const sharedTriggers = (a, b, ctx) => {
+    const tb = trigOf(b, ctx);
+    return trigOf(a, ctx).filter((x) => tb.includes(x));
+  };
+  // ids 裡同一格的觸發卡疊了幾張：[{ space, ids, score }]，2 張以上才列
+  const spaceStacks = (ids, ctx) => {
+    const by = {};
+    for (const id of ids) for (const sp of trigOf(id, ctx)) (by[sp] = by[sp] || []).push(id);
+    return Object.entries(by)
+      .filter(([, l]) => l.length >= 2)
+      .map(([space, l]) => ({ space, name: spaceName(space, ctx), ids: l, score: STACK(l.length) }))
+      .sort((x, y) => y.ids.length - x.ids.length);
+  };
+
   const comboPair = (a, b, ctx) => {
+    const base = comboPairBase(a, b, ctx);
+    const sh = sharedTriggers(a, b, ctx);
+    if (!sh.length || base.score >= STACK(2)) return base;
+    const names = [...new Set(sh.map((x) => spaceName(x, ctx)))].join('、');
+    return { ...base, score: STACK(2), stack: true, reasons: [`同格疊加：每次去${names}兩張都觸發`, ...base.reasons.filter((r) => r !== '規則推估')] };
+  };
+
+  const comboPairBase = (a, b, ctx) => {
     const rated = ratedPair(a, b, ctx);
     if (rated) return rated;
     const sa = (ctx.stats && ctx.stats[a]) || {};
@@ -259,8 +305,17 @@
       .filter((p) => p.score > 0)
       .sort((x, y) => y.score - x.score);
     const rest = pairs.slice(1).reduce((t, p) => t + p.score, 0);
-    const total = pairs.length ? Math.round((pairs[0].score + COMBO_W.others * rest) * 10) / 10 : 0;
-    return { total, pairs };
+    let total = pairs.length ? Math.round((pairs[0].score + COMBO_W.others * rest) * 10) / 10 : 0;
+    // 同格疊 3 張以上：整疊的分數
+    const mine = mineIds.filter((m) => m !== cardId);
+    let stack = null;
+    for (const sp of trigOf(cardId, ctx)) {
+      const ids = mine.filter((m) => trigOf(m, ctx).includes(sp));
+      const score = STACK(ids.length + 1);
+      if (ids.length >= 2 && (!stack || score > stack.score)) stack = { space: sp, name: spaceName(sp, ctx), ids, score };
+    }
+    if (stack && stack.score > total) total = stack.score;
+    return { total, pairs, stack };
   };
 
   // 對手要不要這張：跟某位對手的牌（已打出 w=1、確定 / 猜測 0.7）最好的一組。
@@ -345,6 +400,7 @@
         round: c.s ? c.s.round : null,
         vSeen: c.s ? c.s.vSeen : 0,
         routes: (c.s && c.s.routes) || null,
+        trig: selfTriggers(c.descEn, c.spaces), // 自己每次使用就觸發的行動格（同格疊加用）
         cost: c.cost || null,
         boost: c.boost ? { max: Number(c.boost.max) || 0, strong: Number(c.boost.strong) || 0 } : null, // 搭配潛力：最高評分、強搭配以上的數量
         combo: (c.combo || []).map((x) => ({ id: x.id, r: x.r == null ? null : x.r, sc: x.sc || 0, note: x.note || '', why: x.why || [] })),
@@ -378,7 +434,7 @@
     }
   };
 
-  const api = { WEIGHT, NOW_STATUSES, ALIASES, resourceFlows, routeMean, routeMatch, comboPair, comboFor, comboAgainst, combosWithin, pilePairs, buildTokenIndex, spacesForCard, stateDemands, computeHeat, loadCardStats, API_BASE };
+  const api = { WEIGHT, NOW_STATUSES, ALIASES, resourceFlows, routeMean, routeMatch, comboPair, comboFor, comboAgainst, combosWithin, pilePairs, spaceStacks, selfTriggers, buildTokenIndex, spacesForCard, stateDemands, computeHeat, loadCardStats, API_BASE };
   globalThis.AgrAssist = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();
