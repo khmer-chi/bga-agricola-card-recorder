@@ -260,6 +260,32 @@ assert.match(famHeat.ActionWishChildren.cards.find((c) => c.pid === 'p1').label,
   assert.match(off.html, /競技場對局中停用/);
   assert.doesNotMatch(off.html, /<table class="heat"/);
 
+  // 快取：12 小時內但網站 dataVersion 變了 → 重抓；沒變 → 用快取；/meta 抓不到 → 用快取
+  {
+    const realFetch = globalThis.fetch;
+    let version = 'v1', cardCalls = 0, metaOk = true;
+    globalThis.fetch = async (url) => {
+      if (/\/meta$/.test(url)) return metaOk ? { ok: true, json: async () => ({ dataVersion: version }) } : { ok: false };
+      cardCalls++;
+      return { ok: true, json: async () => ({ cards: [{ id: 'A1_Plow', zh: version }] }) };
+    };
+    const store = {};
+    const ext = { storage: { local: { get: async (k) => ({ [k]: store[k] }), set: async (o) => Object.assign(store, o) } } };
+    let s = await A.loadCardStats(ext);
+    assert.strictEqual(cardCalls, 1, '沒快取 → 抓');
+    assert.strictEqual(s.meta.dataVersion, 'v1');
+    s = await A.loadCardStats(ext);
+    assert.strictEqual(cardCalls, 1, '版本沒變 → 用快取');
+    version = 'v2';
+    s = await A.loadCardStats(ext);
+    assert.strictEqual(cardCalls, 2, '網站更新 → 重抓');
+    assert.strictEqual(s.stats.A1_Plow.zh, 'v2');
+    metaOk = false;
+    s = await A.loadCardStats(ext);
+    assert.strictEqual(cardCalls, 2, '/meta 失敗 → 用快取');
+    globalThis.fetch = realFetch;
+  }
+
   console.log('assist tests OK');
 })().catch((e) => {
   console.error(e);

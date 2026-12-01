@@ -327,11 +327,12 @@
 
   // ---------- 卡片統計 API ----------
 
-  const fetchAllCards = async () => {
+  const fetchMeta = () => fetch(`${API_BASE}/meta`, { credentials: 'omit' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const fetchAllCards = async (knownMeta) => {
     const res = await fetch(`${API_BASE}/cards`, { credentials: 'omit' });
     if (!res.ok) throw new Error(`API ${res.status}`);
     const { cards } = await res.json();
-    const meta = await fetch(`${API_BASE}/meta`, { credentials: 'omit' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    const meta = knownMeta || (await fetchMeta());
     const stats = {};
     for (const c of cards) {
       stats[c.id] = {
@@ -352,15 +353,21 @@
     return { stats, meta, fetchedAt: Date.now() };
   };
 
-  // ext = chrome / browser；先用快取（12 小時內），過期或沒有才打 API；API 失敗就沿用舊快取
+  // ext = chrome / browser；先用快取（12 小時內），但先問 /meta 的 dataVersion：網站部署了新資料就馬上重抓。
+  // 過期或沒有才打 API；API 失敗就沿用舊快取
   const loadCardStats = async (ext) => {
     let cached = null;
     try {
       cached = (await ext.storage.local.get(CACHE_KEY))[CACHE_KEY] || null;
     } catch (e) {}
-    if (cached && Date.now() - cached.fetchedAt < CACHE_TTL) return cached;
+    let meta = null;
+    if (cached && Date.now() - cached.fetchedAt < CACHE_TTL) {
+      meta = await fetchMeta();
+      const version = meta && meta.dataVersion;
+      if (!version || (cached.meta && cached.meta.dataVersion === version)) return cached;
+    }
     try {
-      const fresh = await fetchAllCards();
+      const fresh = await fetchAllCards(meta);
       try {
         await ext.storage.local.set({ [CACHE_KEY]: fresh });
       } catch (e) {}
