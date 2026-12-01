@@ -229,6 +229,37 @@ assert.match(famHeat.ActionWishChildren.cards.find((c) => c.pid === 'p1').label,
   assert.deepStrictEqual(st.map((x) => [x.name, x.ids.length, x.score]), [['臨時工', 3, 2.5]]);
 }
 
+// ---------- 犁田鏈：會額外犁田 × 每塊新田觸發；每輪多用一次某格 × 那格的觸發卡 ----------
+{
+  const steam = ['Immediately after each returning home phase, you can pay 2 <WOOD> and 1 <FOOD> to use the __Farmland__ action space without placing a person.'];
+  assert.strictEqual(A.plowsOf(steam), 'repeat');
+  assert.strictEqual(A.plowsOf(['Each time you use the __Grain Seeds__ action space, you can also plow 1 field.']), 'repeat');
+  assert.strictEqual(A.plowsOf(['When you play this card, you can immediately plow up to 2 fields.']), 'once');
+  assert.strictEqual(A.plowsOf(['Once this game, when you use the __Farmland__ action space, you can plow 2 additional fields.']), 'once');
+  assert.strictEqual(A.plowsOf(['Each time you plow a field (tile or card), you can also buy 1 <STONE> for 1 <FOOD>.']), null, '犁田時觸發的不是犁田卡');
+  assert.strictEqual(A.fieldTrigOf(['For each new field tile you get, you also get 1 <WOOD> and 1 <FOOD>.']), true);
+  assert.strictEqual(A.fieldTrigOf(['From now on, you must pay 1 <FOOD> for each new field tile that you place in your farmyard.']), false, '懲罰不算');
+  assert.deepStrictEqual(A.extraUsesOf(steam), ['ActionFarmland']);
+
+  const stats = {
+    steam: { plow: 'repeat', extra: ['ActionFarmland'], trig: [], combo: [{ id: 'hw', r: 1, sc: 0.5, note: '五金木補蒸汽犁用木', why: [] }] },
+    cult: { fieldTrig: true, trig: [], combo: [] },
+    mole: { plow: 'repeat', trig: ['ActionFarmland'], combo: [] },
+    once: { plow: 'once', trig: [], combo: [] },
+    hw: { trig: ['ActionDayLaborer'], combo: [] },
+  };
+  const ctx = { stats, descOf: () => [], nameOf: (id) => id, spaceZh: { ActionFarmland: '犁田' } };
+  const p = A.comboPair('cult', 'steam', ctx);
+  assert.strictEqual(p.score, 2, 'API 沒列：反覆犁田 × 新田觸發 → 2');
+  assert.match(p.reasons[0], /犁田鏈：steam反覆犁田 → cult每塊新田觸發/);
+  assert.strictEqual(A.comboPair('once', 'cult', ctx).score, 1, '一次性犁田 → 1');
+  assert.match(A.comboPair('mole', 'steam', ctx).reasons[0], /steam每輪多用一次犁田 → mole多觸發一次/);
+  assert.strictEqual(A.comboPair('mole', 'steam', ctx).score, 2);
+  assert.strictEqual(A.comboPair('hw', 'steam', ctx).score, 1, 'API 的 1 分不動');
+  const f = A.comboFor('steam', ['hw', 'cult'], ctx);
+  assert.deepStrictEqual([f.pairs[0].with, f.pairs[0].score], ['cult', 2], '開拓者排在五金行前面');
+}
+
 // ---------- 整合：content.js 收到 assistMode 後送出熱度與卡片統計 ----------
 (async () => {
   const run = async (mode) => {

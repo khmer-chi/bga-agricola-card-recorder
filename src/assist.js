@@ -5,7 +5,7 @@
 // 是否啟用由 inject.js 判斷（重播、朋友局、不計分局才啟用；排名賽與競技場停用）。
 (() => {
   const API_BASE = 'https://agricola-bga.taiwan.im/api/v1';
-  const CACHE_KEY = 'agr-assist-cards-v5'; // v5：多了 trig（同格疊加）；v4 boost；v3 combo
+  const CACHE_KEY = 'agr-assist-cards-v6'; // v6：plow / fieldTrig / extra（犁田鏈）；v5 trig（同格疊加）；v4 boost；v3 combo
   const CACHE_TTL = 12 * 60 * 60 * 1000;
 
   // 熱度權重：對手已打出的卡最確定，推論出的手牌依確定程度遞減；state = 農場狀態造成的需求
@@ -244,12 +244,61 @@
       .sort((x, y) => y.ids.length - x.ids.length);
   };
 
+  // ---------- 犁田鏈：會額外犁田的卡 × 每塊新田觸發的卡；多用一次某格 × 那格的觸發卡 ----------
+  // taiwan.im 沒列這類（例：蒸汽犁 + 開拓者，每輪多犁 1 田、每田回 1 木 1 食）。反覆的 2 分、一次性 1 分。
+  const CHAIN = { repeat: 2, once: 1, extra: 2 };
+  const sentences = (descEn) => [].concat(descEn || []).join(' ').split(/(?<=\.)\s+/);
+  const FIELD_TRIG = /\b(?:for each new field tile you get|each time you plow)\b/i;
+  const PLOWS = /\bplow (?:up to \d+ |\d+ |an? |exactly \d+ )?(?:additional |more )?fields?\b|\buse the __Farmland__ action space without placing/i;
+  const REPEAT = /\b(?:each|every|at any time)\b/i;
+  // 'repeat'（整局反覆）| 'once'（一次性 / 兩次）| null
+  const plowsOf = (descEn) => {
+    let kind = null;
+    for (const t of sentences(descEn)) {
+      if (FIELD_TRIG.test(t) || OTHERS.test(t) || !PLOWS.test(t)) continue;
+      if (REPEAT.test(t) && !/\bonce this game\b/i.test(t)) return 'repeat';
+      kind = 'once';
+    }
+    return kind;
+  };
+  const fieldTrigOf = (descEn) => sentences(descEn).some((t) => FIELD_TRIG.test(t) && !/\bmust pay\b/i.test(t) && !OTHERS.test(t));
+  // 每輪不放工人多用一次的行動格（蒸汽犁 → ActionFarmland）
+  const extraUsesOf = (descEn) => {
+    const out = [];
+    for (const t of sentences(descEn)) {
+      if (!REPEAT.test(t)) continue;
+      for (const m of t.matchAll(/\buse the __([^_]+)__ action space without placing/gi)) out.push('Action' + m[1].replace(/[^A-Za-z0-9]/g, ''));
+    }
+    return out;
+  };
+  const chainPair = (a, b, ctx) => {
+    const st = (id) => (ctx.stats && ctx.stats[id]) || {};
+    let best = null;
+    const take = (score, reason) => {
+      if (!best || score > best.score) best = { score, reason };
+    };
+    for (const [x, y] of [[a, b], [b, a]]) {
+      const sx = st(x);
+      const sy = st(y);
+      if (sx.plow && sy.fieldTrig) take(CHAIN[sx.plow], `犁田鏈：${ctx.nameOf(x)}${sx.plow === 'repeat' ? '反覆' : '額外'}犁田 → ${ctx.nameOf(y)}每塊新田觸發`);
+      const sp = (sx.extra || []).filter((s) => (sy.trig || []).includes(s));
+      if (sp.length) take(CHAIN.extra, `${ctx.nameOf(x)}每輪多用一次${spaceName(sp[0], ctx)} → ${ctx.nameOf(y)}多觸發一次`);
+    }
+    return best;
+  };
+
+  // API / 規則的分數，再套兩個插件自己的下限：同格疊加、犁田鏈
   const comboPair = (a, b, ctx) => {
     const base = comboPairBase(a, b, ctx);
+    const floors = [];
     const sh = sharedTriggers(a, b, ctx);
-    if (!sh.length || base.score >= STACK(2)) return base;
-    const names = [...new Set(sh.map((x) => spaceName(x, ctx)))].join('、');
-    return { ...base, score: STACK(2), stack: true, reasons: [`同格疊加：每次去${names}兩張都觸發`, ...base.reasons.filter((r) => r !== '規則推估')] };
+    if (sh.length) floors.push({ score: STACK(2), stack: true, reason: `同格疊加：每次去${[...new Set(sh.map((x) => spaceName(x, ctx)))].join('、')}兩張都觸發` });
+    const ch = chainPair(a, b, ctx);
+    if (ch) floors.push({ ...ch, chain: true });
+    const f = floors.sort((x, y) => y.score - x.score)[0];
+    if (!f || base.score >= f.score) return base;
+    const { reason, ...flags } = f;
+    return { ...base, ...flags, reasons: [reason, ...base.reasons.filter((r) => r !== '規則推估')] };
   };
 
   const comboPairBase = (a, b, ctx) => {
@@ -401,6 +450,9 @@
         vSeen: c.s ? c.s.vSeen : 0,
         routes: (c.s && c.s.routes) || null,
         trig: selfTriggers(c.descEn, c.spaces), // 自己每次使用就觸發的行動格（同格疊加用）
+        plow: plowsOf(c.descEn), // 會額外犁田：'repeat' / 'once'（犁田鏈）
+        fieldTrig: fieldTrigOf(c.descEn) || undefined, // 每塊新田觸發
+        extra: extraUsesOf(c.descEn), // 每輪不放工人多用一次的行動格
         cost: c.cost || null,
         boost: c.boost ? { max: Number(c.boost.max) || 0, strong: Number(c.boost.strong) || 0 } : null, // 搭配潛力：最高評分、強搭配以上的數量
         combo: (c.combo || []).map((x) => ({ id: x.id, r: x.r == null ? null : x.r, sc: x.sc || 0, note: x.note || '', why: x.why || [] })),
@@ -434,7 +486,7 @@
     }
   };
 
-  const api = { WEIGHT, NOW_STATUSES, ALIASES, resourceFlows, routeMean, routeMatch, comboPair, comboFor, comboAgainst, combosWithin, pilePairs, spaceStacks, selfTriggers, buildTokenIndex, spacesForCard, stateDemands, computeHeat, loadCardStats, API_BASE };
+  const api = { WEIGHT, NOW_STATUSES, ALIASES, resourceFlows, routeMean, routeMatch, comboPair, comboFor, comboAgainst, combosWithin, pilePairs, spaceStacks, selfTriggers, plowsOf, fieldTrigOf, extraUsesOf, buildTokenIndex, spacesForCard, stateDemands, computeHeat, loadCardStats, API_BASE };
   globalThis.AgrAssist = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

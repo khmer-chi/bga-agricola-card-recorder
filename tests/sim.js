@@ -59,6 +59,8 @@ function runOnce({ n, dir, K, pick, T, seed, playRate = 0 }) {
   return (async () => {
     for (const m of msgs) handler(m);
     await new Promise((r) => setTimeout(r, 350));
+    // 存檔是延遲寫入的；機器忙時 350ms 可能還沒寫，最多再等 3 秒
+    for (let i = 0; i < 60 && !store['agr:t:' + ME]; i++) await new Promise((r) => setTimeout(r, 50));
     const html = body.innerHTML;
     const s = store['agr:t:' + ME];
     const r = require('./check-panel')(html, holder, s, actualRound);
