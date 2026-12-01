@@ -199,65 +199,17 @@ assert.match(famHeat.ActionWishChildren.cards.find((c) => c.pid === 'p1').label,
   assert.strictEqual(A.pilePairs({ ...base, pile: ['carver', 'freemason'], typeOf: ty({}), turn: 1, total: 7 }, ctx).length, 0);
 }
 
-// ---------- 同格疊加：每次使用同一格都觸發的卡 ----------
+// ---------- 同格疊加、犁田鏈改由網站公式算：插件不再自己補分 ----------
 {
-  const sp = [{ a: 'ActionDayLaborer', r: 'named' }];
-  const trig = (en) => A.selfTriggers([en], sp);
-  assert.deepStrictEqual(trig('Each time after you use the __Day Laborer__ action space, you get 1 additional <WOOD>.'), ['ActionDayLaborer']);
-  assert.deepStrictEqual(trig('On the __Day Laborer__ action space, you also get 1 <SHEEP>.'), ['ActionDayLaborer']);
-  assert.deepStrictEqual(trig('Each time another player uses the __Day Laborer__ action space, you get 1 <FOOD>.'), [], '別人用的不算');
-  assert.deepStrictEqual(A.selfTriggers(['Each time you use the __Grain Utilization__ action space while the __Fishing__ accumulation space is occupied, you get 2 <FOOD>.'], [{ a: 'ActionFishing', r: 'named' }]), [], '只當條件的不算');
-
-  const DL = ['ActionDayLaborer'];
   const stats = {
-    exc: { trig: DL, combo: [{ id: 'loam', r: 1, sc: 0, note: '同在臨時工格疊加', why: [] }] },
-    loam: { trig: DL, combo: [] },
-    hw: { trig: DL, combo: [] },
-    seas: { trig: DL, combo: [] },
-    fish: { trig: ['ActionFishing'], combo: [] },
+    exc: { combo: [{ id: 'loam', r: 2, sc: 0, note: '同格疊加（臨時工）', why: [] }] },
+    loam: { combo: [] },
+    hw: { combo: [] },
   };
-  const ctx = { stats, descOf: () => [], nameOf: (id) => id, spaceZh: { ActionDayLaborer: '臨時工' } };
-  const p = A.comboPair('exc', 'loam', ctx);
-  assert.strictEqual(p.score, 1.5, '兩張同格：API 只給 1 也至少 1.5');
-  assert.match(p.reasons[0], /同格疊加：每次去臨時工兩張都觸發/);
-  assert.strictEqual(A.comboPair('exc', 'hw', ctx).score, 1.5, 'API 沒列也補上');
-  assert.strictEqual(A.comboPair('exc', 'fish', ctx).score, 0, '不同格不算');
-  assert.strictEqual(A.comboFor('hw', ['exc', 'loam'], ctx).total, 2.5, '疊第 3 張 → 2.5');
-  assert.strictEqual(A.comboFor('hw', ['exc', 'loam', 'seas'], ctx).total, 3, '第 4 張 → 3');
-  assert.deepStrictEqual(A.comboFor('hw', ['exc', 'loam'], ctx).stack.ids, ['exc', 'loam']);
-  const st = A.spaceStacks(['exc', 'loam', 'hw', 'fish'], ctx);
-  assert.deepStrictEqual(st.map((x) => [x.name, x.ids.length, x.score]), [['臨時工', 3, 2.5]]);
-}
-
-// ---------- 犁田鏈：會額外犁田 × 每塊新田觸發；每輪多用一次某格 × 那格的觸發卡 ----------
-{
-  const steam = ['Immediately after each returning home phase, you can pay 2 <WOOD> and 1 <FOOD> to use the __Farmland__ action space without placing a person.'];
-  assert.strictEqual(A.plowsOf(steam), 'repeat');
-  assert.strictEqual(A.plowsOf(['Each time you use the __Grain Seeds__ action space, you can also plow 1 field.']), 'repeat');
-  assert.strictEqual(A.plowsOf(['When you play this card, you can immediately plow up to 2 fields.']), 'once');
-  assert.strictEqual(A.plowsOf(['Once this game, when you use the __Farmland__ action space, you can plow 2 additional fields.']), 'once');
-  assert.strictEqual(A.plowsOf(['Each time you plow a field (tile or card), you can also buy 1 <STONE> for 1 <FOOD>.']), null, '犁田時觸發的不是犁田卡');
-  assert.strictEqual(A.fieldTrigOf(['For each new field tile you get, you also get 1 <WOOD> and 1 <FOOD>.']), true);
-  assert.strictEqual(A.fieldTrigOf(['From now on, you must pay 1 <FOOD> for each new field tile that you place in your farmyard.']), false, '懲罰不算');
-  assert.deepStrictEqual(A.extraUsesOf(steam), ['ActionFarmland']);
-
-  const stats = {
-    steam: { plow: 'repeat', extra: ['ActionFarmland'], trig: [], combo: [{ id: 'hw', r: 1, sc: 0.5, note: '五金木補蒸汽犁用木', why: [] }] },
-    cult: { fieldTrig: true, trig: [], combo: [] },
-    mole: { plow: 'repeat', trig: ['ActionFarmland'], combo: [] },
-    once: { plow: 'once', trig: [], combo: [] },
-    hw: { trig: ['ActionDayLaborer'], combo: [] },
-  };
-  const ctx = { stats, descOf: () => [], nameOf: (id) => id, spaceZh: { ActionFarmland: '犁田' } };
-  const p = A.comboPair('cult', 'steam', ctx);
-  assert.strictEqual(p.score, 2, 'API 沒列：反覆犁田 × 新田觸發 → 2');
-  assert.match(p.reasons[0], /犁田鏈：steam反覆犁田 → cult每塊新田觸發/);
-  assert.strictEqual(A.comboPair('once', 'cult', ctx).score, 1, '一次性犁田 → 1');
-  assert.match(A.comboPair('mole', 'steam', ctx).reasons[0], /steam每輪多用一次犁田 → mole多觸發一次/);
-  assert.strictEqual(A.comboPair('mole', 'steam', ctx).score, 2);
-  assert.strictEqual(A.comboPair('hw', 'steam', ctx).score, 1, 'API 的 1 分不動');
-  const f = A.comboFor('steam', ['hw', 'cult'], ctx);
-  assert.deepStrictEqual([f.pairs[0].with, f.pairs[0].score], ['cult', 2], '開拓者排在五金行前面');
+  const ctx = { stats, descOf: () => [], nameOf: (id) => id };
+  assert.strictEqual(A.comboPair('loam', 'exc', ctx).score, 2, '用 API 的分數（反向也查得到）');
+  assert.strictEqual(A.comboPair('exc', 'hw', ctx).score, 0, 'API 沒列就是 0，不再補下限');
+  assert.strictEqual(A.comboFor('hw', ['exc', 'loam'], ctx).stack, undefined);
 }
 
 // ---------- 整合：content.js 收到 assistMode 後送出熱度與卡片統計 ----------
