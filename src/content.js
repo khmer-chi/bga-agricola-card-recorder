@@ -18,6 +18,8 @@
   let assistMode = null; // { allowed, reason }
   let assistStats = null; // { stats: {id: {...}}, meta, fetchedAt }
   let boardState = {}; // { pid: { family, rooms } }：inject.js 從畫面讀的農場狀態
+  let playStats = null; // taiwan.im /api/v1/play：每回合第一個工人放哪格、各階段每多去一次多拿幾分
+  let gameRound = 0; // 現在第幾回合（inject.js 從畫面讀；輪抽時 0）
 
   const emptyState = () => ({
     version: 2,
@@ -801,6 +803,25 @@
       ${pilePairsHtml()}`;
   };
 
+  // 行動格右上角：這回合第一個工人放這格，平均比預期多（少）拿幾分。只標顯著的（95% 區間不含 0）
+  const signed = (x) => (x >= 0 ? '+' : '') + x.toFixed(1);
+  const playSpec = () => {
+    const out = {};
+    if (!playStats || !gameRound) return out;
+    for (const a of state.actions || []) {
+      const h = Assist.playHint(playStats, a.id, gameRound);
+      if (!h || !h.first || !h.first.sig) continue;
+      const f = h.first;
+      const lines = [
+        `${actionName(a)}：第 ${gameRound} 回合第一個工人放這格，平均比預期 ${signed(f.diff)} 分（95% 區間 ${signed(f.lo)} ~ ${signed(f.hi)}；${f.n} 人，${Math.round(f.share * 100)}% 的人這樣放）`,
+      ];
+      if (h.stage) lines.push(`第 ${h.stage.label} 回合每多去一次：${signed(h.stage.slope)} 分${h.stage.sig ? '' : '（不顯著）'}`);
+      lines.push(`已扣掉玩家實力；是相關不是因果（${playStats.tables} 場競技場，agricola-bga.taiwan.im）`);
+      out[a.id] = { text: conv(`先${signed(f.diff)}`), level: f.diff > 0 ? 'p-good' : 'p-bad', tip: conv(lines.join('\n')) };
+    }
+    return out;
+  };
+
   const pushAssist = (heats, holdings) => {
     const heat = heats && heats[heatMode];
     if (!assistOn()) {
@@ -855,7 +876,7 @@
         }
       }
     }
-    window.postMessage({ source: SOURCE, kind: 'assist', payload: { enabled: true, heat: heatSpec, stats: statSpec } }, window.location.origin);
+    window.postMessage({ source: SOURCE, kind: 'assist', payload: { enabled: true, heat: heatSpec, stats: statSpec, play: playSpec() } }, window.location.origin);
   };
 
   // 面板：行動格熱度表。對手各一欄（依選中的模式），再列現況總、大局總、我（依選中的模式）。
@@ -1200,7 +1221,11 @@
     } else if (kind === 'assistMode') {
       assistMode = payload;
       if (assistOn() && !assistStats) assistStats = await Assist.loadCardStats(ext);
+      if (assistOn() && !playStats && Assist.loadPlayStats) playStats = await Assist.loadPlayStats(ext);
       if (!state) return;
+    } else if (kind === 'round') {
+      gameRound = Number(payload) || 0;
+      if (!state || !assistOn()) return;
     } else if (kind === 'boardState') {
       boardState = payload || {};
       if (!state || !assistOn()) return; // 只影響熱度：停用時不用重畫
@@ -1224,7 +1249,7 @@
 
   window.addEventListener('message', (e) => {
     if (e.source !== window || !e.data || e.data.source !== SOURCE) return;
-    if (!['snapshot', 'notif', 'cardData', 'guess', 'assistMode', 'boardState'].includes(e.data.kind)) return;
+    if (!['snapshot', 'notif', 'cardData', 'guess', 'assistMode', 'boardState', 'round'].includes(e.data.kind)) return;
     queue = queue.then(() => handle(e.data)).catch((err) => console.warn('[agr-rec] handler error', err));
   });
 })();

@@ -379,7 +379,61 @@
     }
   };
 
-  const api = { WEIGHT, NOW_STATUSES, ALIASES, resourceFlows, routeMean, routeMatch, comboPair, comboFor, comboAgainst, combosWithin, pilePairs, buildTokenIndex, spacesForCard, stateDemands, computeHeat, loadCardStats, API_BASE };
+  // ---------- 打法分析（taiwan.im /api/v1/play）：這回合第一個工人放哪格、這階段多去一次多拿幾分 ----------
+  // 數字都已扣掉玩家實力（「比預期多拿幾分」），是相關不是因果。
+  const PLAY_KEY = 'agr-assist-play-v1';
+  const STAGES = [[1, 4], [5, 7], [8, 9], [10, 11], [12, 13], [14, 14]];
+  const stageOf = (r) => STAGES.findIndex(([a, b]) => r >= a && r <= b);
+  const playKey = (id) => (id === 'ActionLessons4' ? 'ActionLessons' : id);
+  // 顯著 = 95% 區間不含 0
+  const significant = (x) => !!x && (x.lo > 0 || x.hi < 0);
+
+  /** 某格在第 round 回合的提示：first = 這回合第一個工人放這格 vs 其他人；stage = 這階段每多去一次 */
+  const playHint = (play, actionId, round) => {
+    if (!play || !round) return null;
+    const id = playKey(actionId);
+    const f = play.first && play.first[round] && play.first[round][id];
+    const sp = play.spaces && play.spaces[id];
+    const k = stageOf(round);
+    const st = sp && sp.stages && k >= 0 ? sp.stages[k] : null;
+    const first = f ? { diff: f.diff, lo: f.lo, hi: f.hi, n: f.n, share: f.share, sig: significant(f) } : null;
+    const stage = st ? { slope: st.slope, lo: st.lo, hi: st.hi, sig: significant(st), label: STAGES[k][0] === STAGES[k][1] ? `${STAGES[k][0]}` : `${STAGES[k][0]}–${STAGES[k][1]}` } : null;
+    if (!first && !stage) return null;
+    return { first, stage };
+  };
+
+  const fetchPlay = () => fetch(`${API_BASE}/play`, { credentials: 'omit' }).then((r) => (r.ok ? r.json() : null));
+  // 跟卡片資料一樣：12 小時內且網站 dataVersion 沒變就用快取，API 失敗沿用舊快取
+  const loadPlayStats = async (ext) => {
+    let cached = null;
+    try {
+      cached = (await ext.storage.local.get(PLAY_KEY))[PLAY_KEY] || null;
+    } catch (e) {}
+    let version = null;
+    if (cached && Date.now() - cached.fetchedAt < CACHE_TTL) {
+      const meta = await fetchMeta();
+      version = meta && meta.dataVersion;
+      if (!version || cached.dataVersion === version) return cached;
+    }
+    try {
+      const j = await fetchPlay();
+      if (!j) throw new Error('no data');
+      if (!version) {
+        const meta = await fetchMeta();
+        version = meta && meta.dataVersion;
+      }
+      const fresh = { first: j.first || {}, spaces: j.spaces || {}, tables: j.tables || 0, dataVersion: version || null, fetchedAt: Date.now() };
+      try {
+        await ext.storage.local.set({ [PLAY_KEY]: fresh });
+      } catch (e) {}
+      return fresh;
+    } catch (e) {
+      console.warn('[agr-rec] play API failed', e);
+      return cached;
+    }
+  };
+
+  const api = { WEIGHT, NOW_STATUSES, ALIASES, resourceFlows, routeMean, routeMatch, comboPair, comboFor, comboAgainst, combosWithin, pilePairs, buildTokenIndex, spacesForCard, stateDemands, computeHeat, loadCardStats, playHint, loadPlayStats, API_BASE };
   globalThis.AgrAssist = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

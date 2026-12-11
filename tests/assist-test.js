@@ -299,6 +299,25 @@ assert.match(famHeat.ActionWishChildren.cards.find((c) => c.pid === 'p1').label,
     globalThis.fetch = realFetch;
   }
 
+  // 打法提示：第一個工人（這回合）＋ 這階段每多去一次；ActionLessons4 對到 ActionLessons
+  {
+    const play = {
+      tables: 100,
+      first: {
+        5: { ActionWishChildren: { diff: 3.2, lo: 2.8, hi: 3.7, n: 399, share: 0.04 }, ActionLessons: { diff: 0.1, lo: -0.3, hi: 0.5, n: 300, share: 0.1 } },
+      },
+      spaces: { ActionWishChildren: { stages: [null, { slope: 1.8, lo: 1.5, hi: 2.1 }, null, null, null, null] } },
+    };
+    const h = A.playHint(play, 'ActionWishChildren', 5);
+    assert.deepStrictEqual(h.first, { diff: 3.2, lo: 2.8, hi: 3.7, n: 399, share: 0.04, sig: true });
+    assert.strictEqual(h.stage.label, '5–7');
+    assert.strictEqual(h.stage.sig, true);
+    assert.strictEqual(A.playHint(play, 'ActionLessons4', 5).first.sig, false);
+    assert.strictEqual(A.playHint(play, 'ActionWishChildren', 0), null, 'draft (round 0): no hint');
+    assert.strictEqual(A.playHint(play, 'ActionWishChildren', 14), null, 'no data that round');
+    assert.strictEqual(A.playHint(null, 'ActionWishChildren', 5), null);
+  }
+
   console.log('assist tests OK');
 })().catch((e) => {
   console.error(e);

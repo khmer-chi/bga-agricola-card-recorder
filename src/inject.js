@@ -136,6 +136,10 @@
     .agr-heat.h2 { background: #d9682b; }
     .agr-heat.h3 { background: #b02e1f; }
     .agr-heat.mine-only { background: #2f5d8a; }
+    .agr-play { position: absolute; top: 2px; right: 2px; z-index: 20; padding: 0 5px; border-radius: 9px;
+      font: bold 11px/18px sans-serif; white-space: nowrap; color: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.45); }
+    .agr-play.p-good { background: #3a7d44; }
+    .agr-play.p-bad { background: #9b5a4a; }
     .agr-heat .agr-heat-mine { margin-left: 4px; padding: 0 4px; border-radius: 7px; background: #2f5d8a; color: #fff; font-size: 11px; }
     .agr-stat { position: absolute; left: 50%; bottom: -10px; transform: translateX(-50%); z-index: 6; padding: 0 6px; border-radius: 8px;
       font: bold 11px/17px sans-serif; white-space: nowrap; color: #fff; background: #6b6b6b; box-shadow: 0 1px 3px rgba(0,0,0,.4);
@@ -166,6 +170,16 @@
     }
     return out;
   };
+  // 現在第幾回合：已翻開的回合卡數（#turn_N 裡有行動格）；輪抽時是 0
+  const readRound = () =>
+    [...document.querySelectorAll('.turn-action-container')].filter((el) => el.querySelector('.action-card-holder')).length;
+  let lastRound = -1;
+  const postRound = () => {
+    const r = readRound();
+    if (r === lastRound) return;
+    lastRound = r;
+    post('round', r);
+  };
   let lastBoardState = '';
   const postBoardState = (g) => {
     const s = readBoardState(g);
@@ -191,6 +205,24 @@
     for (const el of document.querySelectorAll('.agr-stat')) {
       const host = el.parentElement;
       if (!host || !stats[host.id]) el.remove();
+    }
+    const play = (assistSpec && assistSpec.play) || {};
+    for (const el of document.querySelectorAll('.agr-play')) {
+      const host = el.parentElement;
+      if (!host || !play[host.id]) el.remove();
+    }
+    for (const [id, p] of Object.entries(play)) {
+      const host = document.getElementById(id);
+      if (!host) continue;
+      if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+      let el = host.querySelector(':scope > .agr-play');
+      if (!el) {
+        el = document.createElement('div');
+        host.appendChild(el);
+      }
+      el.className = `agr-play ${p.level}`;
+      el.textContent = p.text;
+      el.title = p.tip;
     }
     for (const [id, h] of Object.entries(heat)) {
       const host = document.getElementById(id);
@@ -506,6 +538,7 @@
       applyPlayedTags();
       if (assistSpec) applyAssist(); // BGA re-renders draft piles and hands
       postBoardState(g);
+      postRound();
     }, 2000);
 
   let tries = 0;

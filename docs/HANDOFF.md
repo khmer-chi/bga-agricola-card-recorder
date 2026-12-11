@@ -59,6 +59,8 @@ BGA（Board Game Arena）農家樂的瀏覽器擴充功能（Chrome MV3，另有
 - 潛力：API 卡片的 `boost = { max, strong }`（搭檔的最高評分、評分 ≥ 2 的數量），`max ≥ 3` 或 `strong ≥ 3` 才在表上顯示。快取 key `agr-assist-cards-v4`（多存 `boost`、`type`）。
 - 卡名：很多 BGA 通知的卡片物件沒有 `name`，inject.js `slimCard` 留 null，content.js `remember` 也不讓「名字 = id」蓋掉之前的名字；`cardName` 依序用 BGA 名字 → API `zh` → id。
 - 同格疊加、犁田鏈：以前插件自己補下限（`selfTriggers` / `spaceStacks` / `chainPair`），2026-12-01 移到 taiwan.im 後端公式（`agricola-crawler-v2` `src/analysis/chainValue.ts`：A 每次觸發的價值 × B 讓持有者多去那格／多犁的田，從 log 算），插件拿掉這些規則，`comboPair` 只用 API 評分（沒評過的才用舊的文字規則）。快取 key `agr-assist-cards-v7`。
+- 打法提示（`assist.js` `playHint` / `loadPlayStats`，content.js `playSpec`）：taiwan.im `/api/v1/play`（crawler `pnpm analyze:play`，扣掉玩家實力的「多拿幾分」）。`first[回合][格]` 這回合第一個工人放這格 vs 其他人，95% 區間不含 0 才在行動格右上角畫 `.agr-play`（綠 `p-good` / 紅 `p-bad`），tooltip 另附這階段每多去一次（`spaces[格].stages`）。`ActionLessons4` 對到 `ActionLessons`。快取 key `agr-assist-play-v1`，跟卡片一樣看 `/meta` 的 `dataVersion`。
+- 回合數：inject.js `readRound` = 已翻開的回合卡數（`.turn-action-container` 裡有 `.action-card-holder`），輪抽時 0；有變才送 `round` 給 content.js（重播實測過）。
 - 重播一律從空狀態開始（storage key 加 `:replay`，不讀也不覆蓋實戰紀錄），所以重播第 1 輪不會有組合。
 - 訊息：inject → content `assistMode`；content → inject `assist`（`{enabled, heat: {actionId: {text, level, tip, mine}}, stats: {cardId: {text, level, tip}}}`）。
 
