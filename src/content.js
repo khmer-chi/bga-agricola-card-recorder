@@ -20,6 +20,7 @@
   let boardState = {}; // { pid: { family, rooms } }：inject.js 從畫面讀的農場狀態
   let playStats = null; // taiwan.im /api/v1/play：每回合第一個工人放哪格、各階段每多去一次多拿幾分
   let gameRound = 0; // 現在第幾回合（inject.js 從畫面讀；輪抽時 0）
+  let gameAcc = {}; // 各累積格現在堆了幾個
 
   const emptyState = () => ({
     version: 2,
@@ -803,23 +804,54 @@
       ${pilePairsHtml()}`;
   };
 
-  // 行動格右上角：這回合第一個工人放這格，平均比預期多（少）拿幾分。只標顯著的（95% 區間不含 0）
+  // 行動格右上角：這回合第一個工人放這格，平均比預期多（少）拿幾分。只標顯著的（95% 區間不含 0）。
+  //  - 我已打出的卡有提到這格 → 用「有相關卡的人」那組，沒有 → 「沒相關卡的人」；累積格再依現在堆了多少換高 / 低那半
+  //  - 這格對我的農場用不到（沒空房間不能生、已經石房）就不標
+  //  - 這回合我已經放過工人 → 調淡（數字只對第一個工人有意義）
   const signed = (x) => (x >= 0 ? '+' : '') + x.toFixed(1);
-  const playSpec = () => {
+  const playSpec = (heats) => {
     const out = {};
     if (!playStats || !gameRound) return out;
+    const me = boardState[state.myId];
+    const heat = heats && heats.all;
     for (const a of state.actions || []) {
-      const h = Assist.playHint(playStats, a.id, gameRound);
-      if (!h || !h.first || !h.first.sig) continue;
-      const f = h.first;
+      if (!Assist.spaceUsable(a.id, me)) continue;
+      const h = heat && heat[a.id];
+      const rel = h ? h.cards.some((c) => c.pid === state.myId && c.status === 'minePlayed') : false;
+      const amount = gameAcc[a.id] != null ? gameAcc[a.id] : null;
+      const hint = Assist.playHint(playStats, a.id, gameRound, { rel, amount });
+      if (!hint || !hint.first || !hint.first.sig) continue;
+      const f = hint.first;
       const lines = [
-        `${actionName(a)}：第 ${gameRound} 回合第一個工人放這格，平均比預期 ${signed(f.diff)} 分（95% 區間 ${signed(f.lo)} ~ ${signed(f.hi)}；${f.n} 人，${Math.round(f.share * 100)}% 的人這樣放）`,
+        `${actionName(a)}：第 ${gameRound} 回合第一個工人放這格，${f.basis ? `${f.basis}` : ''}平均比預期 ${signed(f.diff)} 分（95% 區間 ${signed(f.lo)} ~ ${signed(f.hi)}）`,
+        `${f.n} 人這樣放（${Math.round(f.share * 100)}%）；沒調整前 ${signed(f.raw)}`,
       ];
-      if (h.stage) lines.push(`第 ${h.stage.label} 回合每多去一次：${signed(h.stage.slope)} 分${h.stage.sig ? '' : '（不顯著）'}`);
-      lines.push(`已扣掉玩家實力；是相關不是因果（${playStats.tables} 場競技場，agricola-bga.taiwan.im）`);
-      out[a.id] = { text: conv(`先${signed(f.diff)}`), level: f.diff > 0 ? 'p-good' : 'p-bad', tip: conv(lines.join('\n')) };
+      if (hint.stage) lines.push(`第 ${hint.stage.label} 回合每多去一次：${signed(hint.stage.slope)} 分${hint.stage.sig ? '' : '（不顯著）'}`);
+      if (me && me.placed) lines.push('這回合你已經放過工人：數字只對第一個工人有意義');
+      lines.push(`已扣掉玩家實力、出手順位；是相關不是因果（${playStats.tables} 場競技場，agricola-bga.taiwan.im）`);
+      out[a.id] = {
+        text: conv(`先${signed(f.diff)}`),
+        level: `${f.diff > 0 ? 'p-good' : 'p-bad'}${me && me.placed ? ' p-dim' : ''}`,
+        tip: conv(lines.join('\n')),
+      };
     }
     return out;
+  };
+
+  // 面板：節奏檢查（關鍵時機落後多數人、而且晚做的人平均吃虧）
+  const paceHtml = () => {
+    if (!assistOn() || !playStats || !gameRound) return '';
+    const me = boardState[state.myId];
+    if (!me) return '';
+    const list = Assist.paceCheck(playStats, me, gameRound);
+    const head = `<h4>節奏檢查（第 ${gameRound} 回合）</h4>`;
+    if (!list.length) return `${head}<div class="meta">✓ 沒有落後多數人的關鍵時機</div>`;
+    return `${head}${list
+      .map(
+        (x) =>
+          `<div class="meta">⚠ 還沒${esc(x.zh.replace(/^第一次/, ''))}：到第 ${gameRound} 回合結束還沒做到的人只有 ${Math.round(x.late * 100)}%，平均 ${esc(signed(x.diff))} 分</div>`
+      )
+      .join('')}<div class="meta">跟已做到的人比；已扣掉玩家實力（agricola-bga.taiwan.im）</div>`;
   };
 
   const pushAssist = (heats, holdings) => {
@@ -876,7 +908,7 @@
         }
       }
     }
-    window.postMessage({ source: SOURCE, kind: 'assist', payload: { enabled: true, heat: heatSpec, stats: statSpec, play: playSpec() } }, window.location.origin);
+    window.postMessage({ source: SOURCE, kind: 'assist', payload: { enabled: true, heat: heatSpec, stats: statSpec, play: playSpec(heats) } }, window.location.origin);
   };
 
   // 面板：行動格熱度表。對手各一欄（依選中的模式），再列現況總、大局總、我（依選中的模式）。
@@ -980,6 +1012,7 @@
       <div class="meta">牌桌 #${esc(state.tableId)} · ${draftStatus} · 看過 ${state.seen.length} 張</div>
       ${notes.map((n) => `<div class="meta">⚠ ${esc(n)}</div>`).join('')}
       ${assistNoteHtml()}
+      ${paceHtml()}
       ${comboTableHtml(holdings)}
       ${myCombosHtml()}
       ${heatTableHtml(heats)}
@@ -1224,7 +1257,8 @@
       if (assistOn() && !playStats && Assist.loadPlayStats) playStats = await Assist.loadPlayStats(ext);
       if (!state) return;
     } else if (kind === 'round') {
-      gameRound = Number(payload) || 0;
+      gameRound = Number(payload && typeof payload === 'object' ? payload.round : payload) || 0;
+      gameAcc = (payload && payload.acc) || {};
       if (!state || !assistOn()) return;
     } else if (kind === 'boardState') {
       boardState = payload || {};

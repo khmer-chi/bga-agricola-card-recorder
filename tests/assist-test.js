@@ -299,23 +299,62 @@ assert.match(famHeat.ActionWishChildren.cards.find((c) => c.pid === 'p1').label,
     globalThis.fetch = realFetch;
   }
 
-  // 打法提示：第一個工人（這回合）＋ 這階段每多去一次；ActionLessons4 對到 ActionLessons
+  // 打法提示：第一個工人（這回合，分層 + 收縮）＋ 這階段每多去一次；ActionLessons4 對到 ActionLessons
   {
     const play = {
       tables: 100,
       first: {
-        5: { ActionWishChildren: { diff: 3.2, lo: 2.8, hi: 3.7, n: 399, share: 0.04 }, ActionLessons: { diff: 0.1, lo: -0.3, hi: 0.5, n: 300, share: 0.1 } },
+        5: {
+          ActionWishChildren: { diff: 2.7, lo: 2.4, hi: 3.1, raw: 3.2, n: 518, share: 0.04, noCard: { n: 500, diff: 2.7, lo: 2.3, hi: 3.1 }, withCard: null, amount: null },
+          ActionLessons: { diff: 0.1, lo: -0.3, hi: 0.5, raw: 0.2, n: 300, share: 0.1, noCard: null, withCard: null, amount: null },
+          ActionDayLaborer: { diff: 1.0, lo: 0.3, hi: 1.7, raw: 2.0, n: 125, share: 0.01, noCard: null, withCard: { n: 100, diff: 1.0, lo: 0.3, hi: 1.7 }, amount: null },
+          ActionForest: {
+            diff: 0.3, lo: -0.1, hi: 0.7, raw: 0.4, n: 900, share: 0.1, noCard: { n: 800, diff: 0.2, lo: -0.2, hi: 0.6 }, withCard: null,
+            amount: { cut: 6, low: { n: 300, diff: -0.1, lo: -0.6, hi: 0.4 }, high: { n: 600, diff: 0.6, lo: 0.2, hi: 1.0 } },
+          },
+        },
       },
       spaces: { ActionWishChildren: { stages: [null, { slope: 1.8, lo: 1.5, hi: 2.1 }, null, null, null, null] } },
+      behind: {
+        family3: { rounds: { 5: { late: 0.91, diff: -3.5, lo: -3.8, hi: -3.2 }, 7: { late: 0.47, diff: -1.9, lo: -2.1, hi: -1.7 } } },
+        room: { rounds: { 7: { late: 0.17, diff: -0.9, lo: -1.2, hi: -0.6 } } },
+        fence: { rounds: { 7: { late: 0.92, diff: -0.3, lo: -0.6, hi: 0 } } },
+        stone: { rounds: { 7: { late: 0.3, diff: 0.2, lo: -0.1, hi: 0.5 } } },
+      },
     };
     const h = A.playHint(play, 'ActionWishChildren', 5);
-    assert.deepStrictEqual(h.first, { diff: 3.2, lo: 2.8, hi: 3.7, n: 399, share: 0.04, sig: true });
+    assert.deepStrictEqual(h.first, { diff: 2.7, lo: 2.4, hi: 3.1, sig: true, n: 518, share: 0.04, raw: 3.2, basis: '' });
     assert.strictEqual(h.stage.label, '5–7');
     assert.strictEqual(h.stage.sig, true);
     assert.strictEqual(A.playHint(play, 'ActionLessons4', 5).first.sig, false);
     assert.strictEqual(A.playHint(play, 'ActionWishChildren', 0), null, 'draft (round 0): no hint');
     assert.strictEqual(A.playHint(play, 'ActionWishChildren', 14), null, 'no data that round');
     assert.strictEqual(A.playHint(null, 'ActionWishChildren', 5), null);
+    // 有相關卡用 withCard；沒有那組資料就沿用整體
+    const dl = A.playHint(play, 'ActionDayLaborer', 5, { rel: true });
+    assert.strictEqual(dl.first.basis, '有相關卡的人');
+    assert.strictEqual(A.playHint(play, 'ActionDayLaborer', 5, { rel: false }).first.sig, false, 'only card holders take it: not for me');
+    assert.strictEqual(A.playHint(play, 'ActionDayLaborer', 5).first.sig, true, 'unknown hand: overall');
+    // 累積：堆到 ≥ 6 才顯著
+    const hi = A.playHint(play, 'ActionForest', 5, { rel: false, amount: 7 });
+    assert.deepStrictEqual([hi.first.diff, hi.first.sig, hi.first.basis], [0.6, true, '累積 ≥ 6 時']);
+    assert.strictEqual(A.playHint(play, 'ActionForest', 5, { rel: false, amount: 3 }).first.sig, false);
+
+    // 用不到的格不標
+    assert.strictEqual(A.spaceUsable('ActionWishChildren', { family: 2, rooms: 2 }), false);
+    assert.strictEqual(A.spaceUsable('ActionWishChildren', { family: 2, rooms: 3 }), true);
+    assert.strictEqual(A.spaceUsable('ActionUrgentWishChildren', { family: 5, rooms: 5 }), false);
+    assert.strictEqual(A.spaceUsable('ActionHouseRedevelopment', { family: 3, rooms: 3, roomType: 'Stone' }), false);
+    assert.strictEqual(A.spaceUsable('ActionForest', { family: 5, rooms: 5, roomType: 'Stone' }), true);
+    assert.strictEqual(A.spaceUsable('ActionWishChildren', undefined), true, 'unknown board: show');
+
+    // 節奏檢查：多數人已做到（late ≤ 60%）而且晚做顯著吃虧才提醒
+    const s0 = { family: 2, rooms: 2, roomType: 'Wood', fields: 0, fences: 0, sown: false };
+    assert.deepStrictEqual(A.paceCheck(play, s0, 7).map((x) => x.k), ['family3', 'room']);
+    assert.deepStrictEqual(A.paceCheck(play, s0, 5), [], 'round 5: most people have not grown yet');
+    assert.deepStrictEqual(A.paceCheck(play, { ...s0, family: 3, rooms: 3 }, 7), []);
+    assert.deepStrictEqual([...A.milestonesDone({ family: 4, rooms: 4, roomType: 'Stone', fields: 2, fences: 4, sown: true })].sort(),
+      ['clay', 'family3', 'family4', 'fence', 'plow', 'room', 'sow', 'stone']);
   }
 
   console.log('assist tests OK');

@@ -381,25 +381,94 @@
 
   // ---------- 打法分析（taiwan.im /api/v1/play）：這回合第一個工人放哪格、這階段多去一次多拿幾分 ----------
   // 數字都已扣掉玩家實力（「比預期多拿幾分」），是相關不是因果。
-  const PLAY_KEY = 'agr-assist-play-v1';
+  const PLAY_KEY = 'agr-assist-play-v2'; // v2：分層 + 收縮的 first、behind（節奏檢查）
   const STAGES = [[1, 4], [5, 7], [8, 9], [10, 11], [12, 13], [14, 14]];
   const stageOf = (r) => STAGES.findIndex(([a, b]) => r >= a && r <= b);
   const playKey = (id) => (id === 'ActionLessons4' ? 'ActionLessons' : id);
   // 顯著 = 95% 區間不含 0
   const significant = (x) => !!x && (x.lo > 0 || x.hi < 0);
 
-  /** 某格在第 round 回合的提示：first = 這回合第一個工人放這格 vs 其他人；stage = 這階段每多去一次 */
-  const playHint = (play, actionId, round) => {
+  /**
+   * 某格在第 round 回合的提示。first = 這回合第一個工人放這格 vs 同順位、同樣有沒有相關卡的其他人（已往 0 收縮）；
+   * 知道我有沒有相關卡（rel）就改用那一組，知道這格現在累積多少（amount）就再改用高 / 低那一半（有資料才換）。
+   * stage = 這階段每多去一次。
+   */
+  const playHint = (play, actionId, round, { rel = null, amount = null } = {}) => {
     if (!play || !round) return null;
     const id = playKey(actionId);
     const f = play.first && play.first[round] && play.first[round][id];
     const sp = play.spaces && play.spaces[id];
     const k = stageOf(round);
     const st = sp && sp.stages && k >= 0 ? sp.stages[k] : null;
-    const first = f ? { diff: f.diff, lo: f.lo, hi: f.hi, n: f.n, share: f.share, sig: significant(f) } : null;
+    let first = null;
+    if (f) {
+      let pick = f;
+      const basis = [];
+      const byCard = rel === true ? f.withCard : rel === false ? f.noCard : null;
+      if (byCard) {
+        pick = byCard;
+        basis.push(rel ? '有相關卡的人' : '沒相關卡的人');
+      }
+      if (amount != null && f.amount) {
+        const half = amount >= f.amount.cut ? f.amount.high : f.amount.low;
+        if (half) {
+          pick = half;
+          basis.length = 0; // 累積數量那組是全部人（不分有沒有卡）
+          basis.push(amount >= f.amount.cut ? `累積 ≥ ${f.amount.cut} 時` : `累積 < ${f.amount.cut} 時`);
+        }
+      }
+      // 知道我屬於哪一組、但那組人數不夠（例如幾乎只有手上有相關卡的人會去）→ 整體的數字不適用，不算顯著
+      const otherOnly = rel != null && !byCard && !!(rel ? f.noCard : f.withCard) && pick === f;
+      first = { diff: pick.diff, lo: pick.lo, hi: pick.hi, sig: significant(pick) && !otherOnly, n: f.n, share: f.share, raw: f.raw, basis: basis.join('') };
+    }
     const stage = st ? { slope: st.slope, lo: st.lo, hi: st.hi, sig: significant(st), label: STAGES[k][0] === STAGES[k][1] ? `${STAGES[k][0]}` : `${STAGES[k][0]}–${STAGES[k][1]}` } : null;
     if (!first && !stage) return null;
     return { first, stage };
+  };
+
+  /** 這格對這個農場現在用不用得到（用不到就不標）：生育要有空房間 / 家人 < 5，石房不用再翻修 */
+  const spaceUsable = (actionId, s) => {
+    if (!s) return true;
+    if (actionId === 'ActionWishChildren') return s.family < MAX_FAMILY && s.rooms > s.family;
+    if (actionId === 'ActionUrgentWishChildren') return s.family < MAX_FAMILY;
+    if (actionId === 'ActionHouseRedevelopment' || actionId === 'ActionFarmRedevelopment') return s.roomType !== 'Stone';
+    return true;
+  };
+
+  // ---------- 節奏檢查：關鍵時機做到了沒（農場狀態從畫面讀） ----------
+  const MILESTONES = {
+    family3: '生第 3 人', family4: '生第 4 人', family5: '生第 5 人', room: '第一次蓋房',
+    clay: '翻修成磚房', stone: '翻修成石房', plow: '第一次犁田', sow: '第一次播種', fence: '第一次蓋柵欄',
+  };
+  const milestonesDone = (s) => {
+    const done = new Set();
+    if (!s) return done;
+    if (s.family >= 3) done.add('family3');
+    if (s.family >= 4) done.add('family4');
+    if (s.family >= 5) done.add('family5');
+    if (s.rooms >= 3) done.add('room');
+    if (s.roomType === 'Clay' || s.roomType === 'Stone') done.add('clay');
+    if (s.roomType === 'Stone') done.add('stone');
+    if (s.fields > 0) done.add('plow');
+    if (s.sown) done.add('sow');
+    if (s.fences > 0) done.add('fence');
+    return done;
+  };
+  /**
+   * 第 round 回合還沒做到、而且「到這回合結束還沒做到」的人不到 lateMax（多數人已經做到）、平均顯著吃虧 → 提醒。
+   * 回傳 [{ k, zh, late, diff, lo, hi }]，最吃虧的在前。
+   */
+  const paceCheck = (play, s, round, lateMax = 0.6) => {
+    if (!play || !play.behind || !s || !round) return [];
+    const done = milestonesDone(s);
+    const out = [];
+    for (const k of Object.keys(MILESTONES)) {
+      if (done.has(k)) continue;
+      const row = play.behind[k] && play.behind[k].rounds && play.behind[k].rounds[round];
+      if (!row || !(row.hi < 0) || row.late > lateMax) continue;
+      out.push({ k, zh: MILESTONES[k], late: row.late, diff: row.diff, lo: row.lo, hi: row.hi });
+    }
+    return out.sort((a, b) => a.diff - b.diff);
   };
 
   const fetchPlay = () => fetch(`${API_BASE}/play`, { credentials: 'omit' }).then((r) => (r.ok ? r.json() : null));
@@ -422,7 +491,7 @@
         const meta = await fetchMeta();
         version = meta && meta.dataVersion;
       }
-      const fresh = { first: j.first || {}, spaces: j.spaces || {}, tables: j.tables || 0, dataVersion: version || null, fetchedAt: Date.now() };
+      const fresh = { first: j.first || {}, spaces: j.spaces || {}, behind: j.behind || {}, tables: j.tables || 0, dataVersion: version || null, fetchedAt: Date.now() };
       try {
         await ext.storage.local.set({ [PLAY_KEY]: fresh });
       } catch (e) {}
@@ -433,7 +502,7 @@
     }
   };
 
-  const api = { WEIGHT, NOW_STATUSES, ALIASES, resourceFlows, routeMean, routeMatch, comboPair, comboFor, comboAgainst, combosWithin, pilePairs, buildTokenIndex, spacesForCard, stateDemands, computeHeat, loadCardStats, playHint, loadPlayStats, API_BASE };
+  const api = { WEIGHT, NOW_STATUSES, ALIASES, resourceFlows, routeMean, routeMatch, comboPair, comboFor, comboAgainst, combosWithin, pilePairs, buildTokenIndex, spacesForCard, stateDemands, computeHeat, loadCardStats, playHint, spaceUsable, milestonesDone, paceCheck, MILESTONES, loadPlayStats, API_BASE };
   globalThis.AgrAssist = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

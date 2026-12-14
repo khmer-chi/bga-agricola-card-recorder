@@ -140,6 +140,7 @@
       font: bold 11px/18px sans-serif; white-space: nowrap; color: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.45); }
     .agr-play.p-good { background: #3a7d44; }
     .agr-play.p-bad { background: #9b5a4a; }
+    .agr-play.p-dim { opacity: .45; }
     .agr-heat .agr-heat-mine { margin-left: 4px; padding: 0 4px; border-radius: 7px; background: #2f5d8a; color: #fff; font-size: 11px; }
     .agr-stat { position: absolute; left: 50%; bottom: -10px; transform: translateX(-50%); z-index: 6; padding: 0 6px; border-radius: 8px;
       font: bold 11px/17px sans-serif; white-space: nowrap; color: #fff; background: #6b6b6b; box-shadow: 0 1px 3px rgba(0,0,0,.4);
@@ -156,28 +157,48 @@
 
   // 每位玩家的家人數與房間數，從畫面讀（gamedatas.meeples 不會隨遊戲更新）。
   //  - 還沒出生的家人在 #reserve_<pid>_farmer，家人數 = 5 − 這裡的數量
-  //  - 房間是 #board-<pid> 裡的 meeple-roomWood / roomClay / roomStone
+  //  - 房間是 #board-<pid> 裡的 meeple-roomWood / roomClay / roomStone（roomType 取材質）
+  //  - 田 meeple-field、柵欄 meeple-fence、板上有 meeple-grain / vegetable = 播過種
+  //  - placed：這回合已放到行動格上的工人（.farmer-holder 裡 data-color 是他的顏色，不算剛出生的 .child）
   const readBoardState = (g) => {
     const out = {};
-    for (const pid of Object.keys((g.gamedatas && g.gamedatas.players) || {})) {
+    for (const [pid, p] of Object.entries((g.gamedatas && g.gamedatas.players) || {})) {
       const reserve = document.getElementById(`reserve_${pid}_farmer`);
       const board = document.getElementById(`board-${pid}`);
       if (!reserve || !board) continue;
+      const room = board.querySelector('[class*="meeple-room"]');
+      const type = room && [...room.classList].find((c) => c.startsWith('meeple-room'));
       out[pid] = {
         family: 5 - reserve.querySelectorAll('.meeple-farmer').length,
         rooms: board.querySelectorAll('[class*="meeple-room"]').length,
+        roomType: type ? type.slice('meeple-room'.length) : null,
+        fields: board.querySelectorAll('.meeple-field').length,
+        fences: board.querySelectorAll('.meeple-fence').length,
+        sown: !!board.querySelector('.meeple-grain, .meeple-vegetable'),
+        placed: p.color
+          ? document.querySelectorAll(`.farmer-holder .meeple-farmer[data-color="${CSS.escape(String(p.color))}"]:not(.child)`).length
+          : 0,
       };
     }
     return out;
   };
-  // 現在第幾回合：已翻開的回合卡數（#turn_N 裡有行動格）；輪抽時是 0
-  const readRound = () =>
-    [...document.querySelectorAll('.turn-action-container')].filter((el) => el.querySelector('.action-card-holder')).length;
-  let lastRound = -1;
+  // 現在第幾回合：已翻開的回合卡數（#turn_N 裡有行動格）；輪抽時是 0。
+  // acc：各累積格現在堆了幾個（.resource-holder 的 data-n）
+  const readRound = () => {
+    const round = [...document.querySelectorAll('.turn-action-container')].filter((el) => el.querySelector('.action-card-holder')).length;
+    const acc = {};
+    for (const el of document.querySelectorAll('.action-card-holder > .resource-holder[data-n]')) {
+      const id = el.parentElement.id;
+      if (id && /^Action/.test(id)) acc[id] = Number(el.dataset.n) || 0;
+    }
+    return { round, acc };
+  };
+  let lastRound = '';
   const postRound = () => {
     const r = readRound();
-    if (r === lastRound) return;
-    lastRound = r;
+    const key = JSON.stringify(r);
+    if (key === lastRound) return;
+    lastRound = key;
     post('round', r);
   };
   let lastBoardState = '';
