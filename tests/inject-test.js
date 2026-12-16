@@ -7,10 +7,23 @@ const { JSDOM } = require('jsdom');
 
 const card = (id, name, location) => ({ id, name, location, pId: null });
 
-const run = (url) =>
-  new Promise((resolve) => {
-    const dom = new JSDOM('<!doctype html><body></body>', { url, runScripts: 'outside-only', pretendToBeVisual: true });
+const farmer = (id, cls = '') => `<div class="agricola-meeple meeple-farmer ${cls}" data-id="${id}" data-color="ff0000"></div>`;
+const space = (id, inner = '', n = 0) =>
+  `<div class="action-card-holder" id="${id}"><div class="farmer-holder resource-holder-update">${inner}</div><div class="resource-holder" data-n="${n}"></div></div>`;
+// 2 個家人在家、1 個臨時工人（98）停在第 2 回合格、2 個在備用區
+const BOARD = `
+  <div class="agricola-meeple meeple-farmer" data-color="ff0000"></div>
+  <div id="reserve_1_farmer">${farmer(99)}${farmer(100)}</div>
+  <div id="board-1"><i class="meeple-roomWood"></i><i class="meeple-roomWood"></i>${farmer(101)}${farmer(102)}</div>
+  ${space('ActionForest', '', 3)}${space('ActionFishing', '', 2)}
+  <div class="turn-action-container" id="turn_1">${space('ActionFencing')}</div>
+  <div class="turn-action-container" id="turn_2">${farmer(98)}</div>`;
+
+const run = (url, body = '', during = null) =>
+  new Promise((resolve, reject) => {
+    const dom = new JSDOM(`<!doctype html><body>${body}</body>`, { url, runScripts: 'outside-only', pretendToBeVisual: true });
     const w = dom.window;
+    w.CSS = { escape: (x) => String(x) }; // jsdom has no CSS.escape; ids here are plain
     const posted = [];
     w.addEventListener('message', (e) => {
       if (e.data && e.data.source === 'agr-rec') posted.push(JSON.parse(JSON.stringify(e.data))); // leave jsdom's realm
@@ -32,10 +45,13 @@ const run = (url) =>
       },
     };
     w.eval(fs.readFileSync(path.join(__dirname, '..', 'src', 'inject.js'), 'utf8'));
-    setTimeout(() => {
+    (async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      await wait(1200);
+      if (during) await during(w, posted, wait);
       w.close();
       resolve(posted);
-    }, 1200);
+    })().catch(reject);
   });
 
 (async () => {
@@ -51,6 +67,37 @@ const run = (url) =>
   assert.strictEqual(snap.payload.isReplay, true, 'the replay iframe (/archive/archive/frame.html) counts as a replay');
   const mode = posted.find((m) => m.kind === 'assistMode');
   assert.deepStrictEqual(mode && mode.payload, { allowed: true, reason: 'replay' });
+
+  // 臨時工人不算家人；有工人的格列在 taken；窄格徽章掛在下緣
+  await run('https://boardgamearena.com/archive/archive/frame.html?table=933562596', BOARD, async (w, msgs, wait) => {
+    const d = w.document;
+    const last = (kind) => msgs.filter((m) => m.kind === kind).pop().payload;
+    await wait(2500);
+    assert.strictEqual(last('boardState')[1].family, 2, 'worker parked on a future round is not family');
+    assert.deepStrictEqual(last('round'), { round: 1, acc: { ActionForest: 3, ActionFishing: 2, ActionFencing: 0 }, taken: [] });
+    const f = (id) => d.querySelector(`[data-id="${id}"]`);
+    d.querySelector('#ActionForest .farmer-holder').append(f(98));
+    d.querySelector('#ActionForest > .resource-holder').dataset.n = '0';
+    await wait(2500);
+    assert.strictEqual(last('boardState')[1].family, 2, 'still not family once placed');
+    assert.strictEqual(last('boardState')[1].placed, 1);
+    assert.deepStrictEqual(last('round').taken, ['ActionForest']);
+    // 用完回備用區；之後同一個工人真的出生，就算家人
+    d.getElementById('reserve_1_farmer').append(f(98));
+    await wait(2500);
+    f(98).classList.add('child');
+    d.querySelector('#ActionFishing .farmer-holder').append(f(98));
+    await wait(2500);
+    assert.strictEqual(last('boardState')[1].family, 3, 'same meeple born later counts');
+
+    Object.defineProperty(d.getElementById('ActionFishing'), 'offsetWidth', { value: 62 });
+    Object.defineProperty(d.getElementById('ActionFencing'), 'offsetWidth', { value: 115 });
+    const p = { text: '先-0.9', level: 'p-bad', tip: '' };
+    w.dispatchEvent(new w.MessageEvent('message', { source: w, data: { source: 'agr-rec', kind: 'assist', payload: { enabled: true, heat: {}, stats: {}, play: { ActionFishing: p, ActionFencing: p } } } }));
+    await wait(500);
+    assert.ok(d.querySelector('#ActionFishing > .agr-play.p-narrow'), 'narrow card: badge at the bottom');
+    assert.ok(d.querySelector('#ActionFencing > .agr-play:not(.p-narrow)'));
+  });
   console.log('inject tests OK');
   process.exit(0);
 })().catch((e) => {

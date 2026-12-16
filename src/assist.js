@@ -426,8 +426,9 @@
     return { first, stage };
   };
 
-  /** 這格對這個農場現在用不用得到（用不到就不標）：生育要有空房間 / 家人 < 5，石房不用再翻修 */
-  const spaceUsable = (actionId, s) => {
+  /** 這格對這個農場現在用不用得到（用不到就不標）：已經有工人（累積量也變 0，數字會錯）；生育要有空房間 / 家人 < 5，石房不用再翻修 */
+  const spaceUsable = (actionId, s, taken = []) => {
+    if (taken.includes(actionId)) return false;
     if (!s) return true;
     if (actionId === 'ActionWishChildren') return s.family < MAX_FAMILY && s.rooms > s.family;
     if (actionId === 'ActionUrgentWishChildren') return s.family < MAX_FAMILY;

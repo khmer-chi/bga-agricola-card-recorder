@@ -21,6 +21,7 @@
   let playStats = null; // taiwan.im /api/v1/play：每回合第一個工人放哪格、各階段每多去一次多拿幾分
   let gameRound = 0; // 現在第幾回合（inject.js 從畫面讀；輪抽時 0）
   let gameAcc = {}; // 各累積格現在堆了幾個
+  let gameTaken = []; // 已經有工人的行動格
 
   const emptyState = () => ({
     version: 2,
@@ -815,7 +816,7 @@
     const me = boardState[state.myId];
     const heat = heats && heats.all;
     for (const a of state.actions || []) {
-      if (!Assist.spaceUsable(a.id, me)) continue;
+      if (!Assist.spaceUsable(a.id, me, gameTaken)) continue;
       const h = heat && heat[a.id];
       const rel = h ? h.cards.some((c) => c.pid === state.myId && c.status === 'minePlayed') : false;
       const amount = gameAcc[a.id] != null ? gameAcc[a.id] : null;
@@ -1259,6 +1260,7 @@
     } else if (kind === 'round') {
       gameRound = Number(payload && typeof payload === 'object' ? payload.round : payload) || 0;
       gameAcc = (payload && payload.acc) || {};
+      gameTaken = (payload && payload.taken) || [];
       if (!state || !assistOn()) return;
     } else if (kind === 'boardState') {
       boardState = payload || {};

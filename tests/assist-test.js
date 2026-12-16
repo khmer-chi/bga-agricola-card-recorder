@@ -347,6 +347,8 @@ assert.match(famHeat.ActionWishChildren.cards.find((c) => c.pid === 'p1').label,
     assert.strictEqual(A.spaceUsable('ActionHouseRedevelopment', { family: 3, rooms: 3, roomType: 'Stone' }), false);
     assert.strictEqual(A.spaceUsable('ActionForest', { family: 5, rooms: 5, roomType: 'Stone' }), true);
     assert.strictEqual(A.spaceUsable('ActionWishChildren', undefined), true, 'unknown board: show');
+    assert.strictEqual(A.spaceUsable('ActionForest', undefined, ['ActionForest']), false, 'taken this round: hide');
+    assert.strictEqual(A.spaceUsable('ActionForest', undefined, ['ActionFishing']), true);
 
     // 節奏檢查：多數人已做到（late ≤ 60%）而且晚做顯著吃虧才提醒
     const s0 = { family: 2, rooms: 2, roomType: 'Wood', fields: 0, fences: 0, sown: false };
