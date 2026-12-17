@@ -20,6 +20,7 @@
   let boardState = {}; // { pid: { family, rooms } }：inject.js 從畫面讀的農場狀態
   let playStats = null; // taiwan.im /api/v1/play：每回合第一個工人放哪格、各階段每多去一次多拿幾分
   let gameRound = 0; // 現在第幾回合（inject.js 從畫面讀；輪抽時 0）
+  let gameWork = null; // 現在是不是工作階段（inject.js 讀階段列；null = 讀不到）
   let gameAcc = {}; // 各累積格現在堆了幾個
   let gameTaken = []; // 已經有工人的行動格
 
@@ -808,6 +809,7 @@
   // 行動格右上角：這回合第一個工人放這格，平均比預期多（少）拿幾分。只標顯著的（95% 區間不含 0）。
   //  - 我已打出的卡有提到這格 → 用「有相關卡的人」那組，沒有 → 「沒相關卡的人」；累積格再依現在堆了多少換高 / 低那半
   //  - 這格對我的農場用不到（沒空房間不能生、已經石房）就不標
+  //  - 不是工作階段（回家、收成、準備）→ 全部不標：工人已回家但回合數還沒加，會標到上一回合的數字；讀不到階段就照標
   //  - 這回合我已經放過工人 → 全部不標（數字只對第一個工人有意義），下一回合 placed 歸零再出現
   const signed = (x) => (x >= 0 ? '+' : '') + x.toFixed(1);
   // 樣本數：有分組時先寫那一組的人數，再寫全部人的（佔比、沒調整前的分數只有全部人的）；缺的欄位就不寫
@@ -822,7 +824,7 @@
   };
   const playSpec = (heats) => {
     const out = {};
-    if (!playStats || !gameRound) return out;
+    if (!playStats || !gameRound || gameWork === false) return out;
     const me = boardState[state.myId];
     if (me && me.placed) return out;
     const heat = heats && heats.all;
@@ -1272,6 +1274,7 @@
       gameRound = Number(payload && typeof payload === 'object' ? payload.round : payload) || 0;
       gameAcc = (payload && payload.acc) || {};
       gameTaken = (payload && payload.taken) || [];
+      gameWork = payload && typeof payload.work === 'boolean' ? payload.work : null;
       if (!state || !assistOn()) return;
     } else if (kind === 'boardState') {
       boardState = payload || {};

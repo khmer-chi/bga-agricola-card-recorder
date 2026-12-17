@@ -199,6 +199,14 @@
   // 現在第幾回合：已翻開的回合卡數（#turn_N 裡有行動格）；輪抽時是 0。
   // acc：各累積格現在堆了幾個（.resource-holder 的 data-n）
   // taken：已經有工人的行動格
+  // work：現在是不是工作階段。看 BGA 的階段列（準備 › 工作 › 回家（› 收成））亮的是不是第 2 格，跟語言無關；
+  //       讀不到就 null。不用 gamestate 名稱：confirmTurn、resolveChoice 等在工作和收成階段都會出現
+  const readWork = () => {
+    const phases = [...document.querySelectorAll('#game-flow-panel .gf-ph')];
+    const on = phases.filter((el) => el.classList.contains('on'));
+    if (phases.length < 3 || phases.length > 4 || on.length !== 1) return null;
+    return phases.indexOf(on[0]) === 1;
+  };
   const readRound = () => {
     const round = [...document.querySelectorAll('.turn-action-container')].filter((el) => el.querySelector('.action-card-holder')).length;
     const acc = {};
@@ -209,7 +217,7 @@
     const taken = [...document.querySelectorAll('.action-card-holder')]
       .filter((el) => el.id && el.querySelector('.farmer-holder .meeple-farmer'))
       .map((el) => el.id);
-    return { round, acc, taken };
+    return { round, acc, taken, work: readWork() };
   };
   let lastRound = '';
   const postRound = () => {

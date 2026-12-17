@@ -69,6 +69,14 @@ const PLAY = {
   await send('boardState', board(0));
   assert.deepStrictEqual(Object.keys(play()).sort(), ids);
 
+  // 階段：只有工作階段才標；讀不到（null / 沒給）照標
+  const round = (work) => send('round', { round: 6, acc: { ActionForest: 7 }, taken: [], work });
+  for (const [work, want] of [[true, ids], [false, []], [null, ids], [false, []], [undefined, ids]]) {
+    await round(work);
+    assert.deepStrictEqual(Object.keys(play()).sort(), want, `work = ${work}`);
+    assert.match(panel(), /節奏檢查（第 6 回合）/, '節奏檢查不受階段影響');
+  }
+
   console.log('play spec tests OK');
   process.exit(0);
 })().catch((e) => {

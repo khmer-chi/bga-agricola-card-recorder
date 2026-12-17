@@ -74,7 +74,7 @@ const run = (url, body = '', during = null) =>
     const last = (kind) => msgs.filter((m) => m.kind === kind).pop().payload;
     await wait(2500);
     assert.strictEqual(last('boardState')[1].family, 2, 'worker parked on a future round is not family');
-    assert.deepStrictEqual(last('round'), { round: 1, acc: { ActionForest: 3, ActionFishing: 2, ActionFencing: 0 }, taken: [] });
+    assert.deepStrictEqual(last('round'), { round: 1, acc: { ActionForest: 3, ActionFishing: 2, ActionFencing: 0 }, taken: [], work: null }, '沒有階段列：work 是 null');
     const f = (id) => d.querySelector(`[data-id="${id}"]`);
     d.querySelector('#ActionForest .farmer-holder').append(f(98));
     d.querySelector('#ActionForest > .resource-holder').dataset.n = '0';
@@ -82,6 +82,16 @@ const run = (url, body = '', during = null) =>
     assert.strictEqual(last('boardState')[1].family, 2, 'still not family once placed');
     assert.strictEqual(last('boardState')[1].placed, 1);
     assert.deepStrictEqual(last('round').taken, ['ActionForest']);
+    // 階段列：亮第 2 格 = 工作階段；沒收成的回合只有 3 格
+    const flow = d.createElement('div');
+    flow.id = 'game-flow-panel';
+    d.body.append(flow);
+    const bar = (n, on) => (flow.innerHTML = Array.from({ length: n }, (_, i) => `<span class="gf-ph${i === on ? ' on' : ''}">x</span>`).join(''));
+    for (const [n, on, want] of [[4, 1, true], [4, 2, false], [4, 3, false], [3, 1, true], [3, 0, false], [3, -1, null]]) {
+      bar(n, on);
+      await wait(2500);
+      assert.strictEqual(last('round').work, want, `${n} 格亮第 ${on + 1} 格`);
+    }
     // 用完回備用區；之後同一個工人真的出生，就算家人
     d.getElementById('reserve_1_farmer').append(f(98));
     await wait(2500);
