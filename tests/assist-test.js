@@ -323,7 +323,7 @@ assert.match(famHeat.ActionWishChildren.cards.find((c) => c.pid === 'p1').label,
       },
     };
     const h = A.playHint(play, 'ActionWishChildren', 5);
-    assert.deepStrictEqual(h.first, { diff: 2.7, lo: 2.4, hi: 3.1, sig: true, n: 518, share: 0.04, raw: 3.2, basis: '' });
+    assert.deepStrictEqual(h.first, { diff: 2.7, lo: 2.4, hi: 3.1, sig: true, n: 518, allN: 518, share: 0.04, raw: 3.2, basis: '' });
     assert.strictEqual(h.stage.label, '5–7');
     assert.strictEqual(h.stage.sig, true);
     assert.strictEqual(A.playHint(play, 'ActionLessons4', 5).first.sig, false);
@@ -333,12 +333,21 @@ assert.match(famHeat.ActionWishChildren.cards.find((c) => c.pid === 'p1').label,
     // 有相關卡用 withCard；沒有那組資料就沿用整體
     const dl = A.playHint(play, 'ActionDayLaborer', 5, { rel: true });
     assert.strictEqual(dl.first.basis, '有相關卡的人');
+    assert.deepStrictEqual([dl.first.n, dl.first.allN], [100, 125], 'n 是那一組的，allN 是全部人');
     assert.strictEqual(A.playHint(play, 'ActionDayLaborer', 5, { rel: false }).first.sig, false, 'only card holders take it: not for me');
     assert.strictEqual(A.playHint(play, 'ActionDayLaborer', 5).first.sig, true, 'unknown hand: overall');
     // 累積：堆到 ≥ 6 才顯著
     const hi = A.playHint(play, 'ActionForest', 5, { rel: false, amount: 7 });
     assert.deepStrictEqual([hi.first.diff, hi.first.sig, hi.first.basis], [0.6, true, '累積 ≥ 6 時']);
-    assert.strictEqual(A.playHint(play, 'ActionForest', 5, { rel: false, amount: 3 }).first.sig, false);
+    const lo = A.playHint(play, 'ActionForest', 5, { rel: false, amount: 3 });
+    assert.strictEqual(lo.first.sig, false);
+    // 人數跟著所用的那一組；share / raw 一律是全部人的
+    const counts = (x) => [x.first.n, x.first.allN, x.first.share, x.first.raw];
+    assert.deepStrictEqual(counts(hi), [600, 900, 0.1, 0.4]);
+    assert.deepStrictEqual(counts(lo), [300, 900, 0.1, 0.4]);
+    assert.deepStrictEqual(counts(A.playHint(play, 'ActionForest', 5, { rel: false })), [800, 900, 0.1, 0.4]);
+    const noN = { first: { 5: { ActionForest: { diff: 1, lo: 0.5, hi: 1.5, n: 50, noCard: { diff: 1, lo: 0.5, hi: 1.5 } } } } };
+    assert.strictEqual(A.playHint(noN, 'ActionForest', 5, { rel: false }).first.n, null, '那組沒給人數：不拿全部人的頂替');
 
     // 用不到的格不標
     assert.strictEqual(A.spaceUsable('ActionWishChildren', { family: 2, rooms: 2 }), false);

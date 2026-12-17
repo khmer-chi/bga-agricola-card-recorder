@@ -391,6 +391,7 @@
   /**
    * 某格在第 round 回合的提示。first = 這回合第一個工人放這格 vs 同順位、同樣有沒有相關卡的其他人（已往 0 收縮）；
    * 知道我有沒有相關卡（rel）就改用那一組，知道這格現在累積多少（amount）就再改用高 / 低那一半（有資料才換）。
+   * n 是所用那一組的人數（那組沒給就 null）；share、raw 資料只有全部人的，所以另外附上 allN（全部人的人數）一起看。
    * stage = 這階段每多去一次。
    */
   const playHint = (play, actionId, round, { rel = null, amount = null } = {}) => {
@@ -419,7 +420,7 @@
       }
       // 知道我屬於哪一組、但那組人數不夠（例如幾乎只有手上有相關卡的人會去）→ 整體的數字不適用，不算顯著
       const otherOnly = rel != null && !byCard && !!(rel ? f.noCard : f.withCard) && pick === f;
-      first = { diff: pick.diff, lo: pick.lo, hi: pick.hi, sig: significant(pick) && !otherOnly, n: f.n, share: f.share, raw: f.raw, basis: basis.join('') };
+      first = { diff: pick.diff, lo: pick.lo, hi: pick.hi, sig: significant(pick) && !otherOnly, n: pick.n ?? null, allN: f.n ?? null, share: f.share, raw: f.raw, basis: basis.join('') };
     }
     const stage = st ? { slope: st.slope, lo: st.lo, hi: st.hi, sig: significant(st), label: STAGES[k][0] === STAGES[k][1] ? `${STAGES[k][0]}` : `${STAGES[k][0]}–${STAGES[k][1]}` } : null;
     if (!first && !stage) return null;

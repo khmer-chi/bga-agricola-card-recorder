@@ -142,7 +142,6 @@
     .agr-play.p-narrow { top: auto; right: auto; bottom: -10px; left: 50%; transform: translateX(-50%); }
     .agr-play.p-good { background: #3a7d44; }
     .agr-play.p-bad { background: #9b5a4a; }
-    .agr-play.p-dim { opacity: .45; }
     .agr-heat .agr-heat-mine { margin-left: 4px; padding: 0 4px; border-radius: 7px; background: #2f5d8a; color: #fff; font-size: 11px; }
     .agr-stat { position: absolute; left: 50%; bottom: -10px; transform: translateX(-50%); z-index: 6; padding: 0 6px; border-radius: 8px;
       font: bold 11px/17px sans-serif; white-space: nowrap; color: #fff; background: #6b6b6b; box-shadow: 0 1px 3px rgba(0,0,0,.4);

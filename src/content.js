@@ -808,12 +808,23 @@
   // 行動格右上角：這回合第一個工人放這格，平均比預期多（少）拿幾分。只標顯著的（95% 區間不含 0）。
   //  - 我已打出的卡有提到這格 → 用「有相關卡的人」那組，沒有 → 「沒相關卡的人」；累積格再依現在堆了多少換高 / 低那半
   //  - 這格對我的農場用不到（沒空房間不能生、已經石房）就不標
-  //  - 這回合我已經放過工人 → 調淡（數字只對第一個工人有意義）
+  //  - 這回合我已經放過工人 → 全部不標（數字只對第一個工人有意義），下一回合 placed 歸零再出現
   const signed = (x) => (x >= 0 ? '+' : '') + x.toFixed(1);
+  // 樣本數：有分組時先寫那一組的人數，再寫全部人的（佔比、沒調整前的分數只有全部人的）；缺的欄位就不寫
+  const playCountLine = (f) => {
+    const num = Number.isFinite;
+    const raw = num(f.raw) ? `沒調整前 ${signed(f.raw)}` : '';
+    const share = num(f.share) ? `（${Math.round(f.share * 100)}%）` : '';
+    const all = num(f.allN) ? `${f.allN} 人這樣放${share}` : '';
+    const overall = [all, raw].filter(Boolean).join('；');
+    if (!f.basis) return overall;
+    return [num(f.n) ? `${f.basis}：${f.n} 人這樣放` : '', overall ? `全部人（不分組）：${overall}` : ''].filter(Boolean).join('\n');
+  };
   const playSpec = (heats) => {
     const out = {};
     if (!playStats || !gameRound) return out;
     const me = boardState[state.myId];
+    if (me && me.placed) return out;
     const heat = heats && heats.all;
     for (const a of state.actions || []) {
       if (!Assist.spaceUsable(a.id, me, gameTaken)) continue;
@@ -825,14 +836,14 @@
       const f = hint.first;
       const lines = [
         `${actionName(a)}：第 ${gameRound} 回合第一個工人放這格，${f.basis ? `${f.basis}` : ''}平均比預期 ${signed(f.diff)} 分（95% 區間 ${signed(f.lo)} ~ ${signed(f.hi)}）`,
-        `${f.n} 人這樣放（${Math.round(f.share * 100)}%）；沒調整前 ${signed(f.raw)}`,
       ];
+      const count = playCountLine(f);
+      if (count) lines.push(count);
       if (hint.stage) lines.push(`第 ${hint.stage.label} 回合每多去一次：${signed(hint.stage.slope)} 分${hint.stage.sig ? '' : '（不顯著）'}`);
-      if (me && me.placed) lines.push('這回合你已經放過工人：數字只對第一個工人有意義');
       lines.push(`已扣掉玩家實力、出手順位；是相關不是因果（${playStats.tables} 場競技場，agricola-bga.taiwan.im）`);
       out[a.id] = {
         text: conv(`先${signed(f.diff)}`),
-        level: `${f.diff > 0 ? 'p-good' : 'p-bad'}${me && me.placed ? ' p-dim' : ''}`,
+        level: f.diff > 0 ? 'p-good' : 'p-bad',
         tip: conv(lines.join('\n')),
       };
     }

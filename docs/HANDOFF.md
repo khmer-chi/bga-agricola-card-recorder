@@ -59,7 +59,7 @@ BGA（Board Game Arena）農家樂的瀏覽器擴充功能（Chrome MV3，另有
 - 潛力：API 卡片的 `boost = { max, strong }`（搭檔的最高評分、評分 ≥ 2 的數量），`max ≥ 3` 或 `strong ≥ 3` 才在表上顯示。快取 key `agr-assist-cards-v4`（多存 `boost`、`type`）。
 - 卡名：很多 BGA 通知的卡片物件沒有 `name`，inject.js `slimCard` 留 null，content.js `remember` 也不讓「名字 = id」蓋掉之前的名字；`cardName` 依序用 BGA 名字 → API `zh` → id。
 - 同格疊加、犁田鏈：以前插件自己補下限（`selfTriggers` / `spaceStacks` / `chainPair`），2026-12-01 移到 taiwan.im 後端公式（`agricola-crawler-v2` `src/analysis/chainValue.ts`：A 每次觸發的價值 × B 讓持有者多去那格／多犁的田，從 log 算），插件拿掉這些規則，`comboPair` 只用 API 評分（沒評過的才用舊的文字規則）。快取 key `agr-assist-cards-v7`。
-- 打法提示（`assist.js` `playHint` / `spaceUsable` / `loadPlayStats`，content.js `playSpec`）：taiwan.im `/api/v1/play`（crawler `pnpm analyze:play`，扣掉玩家實力的「多拿幾分」）。`first[回合][格]` 是這回合第一個工人放這格 vs 同出手順位、同樣有沒有相關卡的其他人（分層差，往 0 收縮）；有 `noCard` / `withCard`、累積格 `amount: { cut, low, high }`。`playHint(play, id, round, { rel, amount })`：rel = 我已打出的卡有沒有提到這格（用大局熱度的 `minePlayed` 判斷），amount = 這格現在累積幾個；只有對方那組有資料時不算顯著。95% 區間不含 0 才在行動格右上角畫 `.agr-play`（`p-good` / `p-bad`，我這回合已放過工人加 `p-dim`）；`spaceUsable` 擋掉用不到的格和已經有工人的格（`taken`；被拿走後累積量變 0，會錯套「堆得少」的數字）。窄格（< 90px）加 `p-narrow`，徽章掛在下緣，避免壓到熱度和格名。快取 key `agr-assist-play-v2`，跟卡片一樣看 `/meta` 的 `dataVersion`。
+- 打法提示（`assist.js` `playHint` / `spaceUsable` / `loadPlayStats`，content.js `playSpec`）：taiwan.im `/api/v1/play`（crawler `pnpm analyze:play`，扣掉玩家實力的「多拿幾分」）。`first[回合][格]` 是這回合第一個工人放這格 vs 同出手順位、同樣有沒有相關卡的其他人（分層差，往 0 收縮）；有 `noCard` / `withCard`、累積格 `amount: { cut, low, high }`。`playHint(play, id, round, { rel, amount })`：rel = 我已打出的卡有沒有提到這格（用大局熱度的 `minePlayed` 判斷），amount = 這格現在累積幾個；回傳的 `n` 是所用那一組的人數，`allN` / `share` / `raw` 是全部人的（API 的子組只有 `n`、`diff`、`lo`、`hi`），提示文字（content.js `playCountLine`）分開標示；只有對方那組有資料時不算顯著。95% 區間不含 0 才在行動格右上角畫 `.agr-play`（`p-good` / `p-bad`）；我這回合已放過工人（`placed` > 0）`playSpec` 就回傳空的、全部不標，下一回合歸零再出現（節奏檢查不受影響）；`spaceUsable` 擋掉用不到的格和已經有工人的格（`taken`；被拿走後累積量變 0，會錯套「堆得少」的數字）。窄格（< 90px）加 `p-narrow`，徽章掛在下緣，避免壓到熱度和格名。快取 key `agr-assist-play-v2`，跟卡片一樣看 `/meta` 的 `dataVersion`。
 - 節奏檢查（`assist.js` `milestonesDone` / `paceCheck`，content.js `paceHtml`）：`behind[時機].rounds[r]` = 到第 r 回合結束還沒做到的人（`late` 佔比）vs 已做到；我還沒做到、`late ≤ 0.6` 且 `hi < 0` 才列。
 - 回合與農場（inject.js，重播實測過）：`readRound` = 已翻開的回合卡數（`.turn-action-container` 裡有 `.action-card-holder`），輪抽時 0；`acc` = 各格 `.resource-holder[data-n]`，`taken` = 已有工人的格，有變才送 `round`（`{ round, acc, taken }`）。`readBoardState` 每位玩家：`family`、`rooms`、`roomType`（Wood/Clay/Stone）、`fields`（`.meeple-field`）、`fences`（`.meeple-fence`）、`sown`（板上有 `.meeple-grain/.meeple-vegetable`）、`placed`（`.farmer-holder .meeple-farmer[data-color=玩家顏色]:not(.child)`）。
 - 重播一律從空狀態開始（storage key 加 `:replay`，不讀也不覆蓋實戰紀錄），所以重播第 1 輪不會有組合。
@@ -83,6 +83,7 @@ npm run test:panel  # 需要先 npm install（jsdom）：在真 DOM 裡跑面板
 
 - `tests/replay-test.js`：用 `tests/fixtures/replay-933562596.json`（一場真實 4 人競技場，含全部玩家選牌），只把「我」收得到的通知餵給 content.js，再用全部玩家的選牌比對面板上每一個判斷、輪次、K選1、打出卡的標籤。環境變數：`GUESS=A5m:2`（猜 A5 是 order[2] 的）、`WRONG=1`（猜錯時只檢查真實推論）、`TRAVEL=E25m:1`（模擬傳下家卡被收到的人再打出）。
 - `tests/sim.js`：隨機產生 2 / 3 / 4 人輪抽（正反方向）與出牌，檢查所有判斷。
+- `tests/play-spec-test.js`：在 jsdom 裡載入 assist.js + content.js（假的 API 資料），檢查打法徽章的提示文字、放過工人後收起來、下一回合再出現。
 - 新增測試牌局：開一場標準局的重播（選你自己的視角、停在第 1 步），在 DevTools 主控台貼上 `tests/dump-replay-snippet.js`，存成 `tests/fixtures/*.json`。
 
 ## 開發與驗證的眉角
