@@ -21,6 +21,7 @@
         "https://*.boardgamearena.com/*"
       ],
       "js": [
+        "src/review.js",
         "src/inject.js"
       ],
       "run_at": "document_idle",
@@ -35,6 +36,7 @@
       "js": [
         "src/assist.js",
         "src/alerts.js",
+        "src/review.js",
         "src/content.js"
       ],
       "run_at": "document_idle",

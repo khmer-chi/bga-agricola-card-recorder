@@ -21,6 +21,10 @@
   let boardReady = false; // 收到過 boardState（空房間的基準要等它）
   let alertQueue = []; // 剛發生、還沒跳提示的提醒
   let alertTimer = null;
+  // 賽後檢討（src/review.js）：整場的事件，只有已結束的牌桌 inject.js 才會送來
+  const Review = globalThis.AgrReview || null;
+  let reviewEvents = null;
+  const reviewOpen = { review: true, timeline: false }; // 面板每次重畫，記住展開狀態
   let assistMode = null; // { allowed, reason }
   let assistStats = null; // { stats: {id: {...}}, meta, fetchedAt }
   let boardState = {}; // { pid: { family, rooms } }：inject.js 從畫面讀的農場狀態
@@ -351,6 +355,10 @@
     .al-extra { background: #3a7d44; }
     .al-convert { background: #4d6b7d; }
     .al-held { opacity: .7; }
+    details > summary { cursor: pointer; margin: 8px 0 4px; font-size: 12px; font-weight: 700; color: #6b4f2a; }
+    .rv { margin: 3px 0; line-height: 1.5; }
+    .rv-r { display: inline-block; min-width: 3.6em; color: #7a6548; font-weight: 600; }
+    .rv-key { color: #a5561c; font-weight: 600; }
     .meta { color: #7a6548; margin-bottom: 4px; }
     h4 { margin: 8px 0 4px; font-size: 12px; color: #6b4f2a; border-bottom: 1px solid #e2d3b4; padding-bottom: 2px; }
     h5 { margin: 4px 0 2px; font-size: 11px; color: #7a6548; font-weight: 600; }
@@ -954,6 +962,61 @@
       .join('');
   };
 
+  // ---------- 賽後檢討（只在已結束的牌桌） ----------
+  const reviewOn = () => !!(Review && Alerts && reviewEvents && assistOn() && assistMode.reason === 'replay');
+  const PACE_COLS = { room: '蓋房', clay: '磚房', stone: '石房', family3: '第3人', family4: '第4人', family5: '第5人' };
+  const reviewHtml = () => {
+    if (!reviewOn()) return '';
+    const names = Object.fromEntries(reviewEvents.filter((e) => e.t === 'card').map((e) => [e.id, e.name]));
+    const card = (id) => `<span class="pname">${esc(names[id] || cardName(id))}</span>`;
+    const who = (pid) =>
+      `<span class="dot" style="background:#${esc((state.players[pid] || {}).color || '999')}"></span><span class="pname">${esc(pname(pid))}</span>${pid === state.myId ? '（我）' : ''}`;
+    const order = state.playerOrder.length ? state.playerOrder : Object.keys(state.players);
+    const flag = (id, k) => !!(Alerts.CARDS[id] && Alerts.CARDS[id][k]);
+    const { pace, moments, timeline } = Review.build(reviewEvents, {
+      order,
+      myId: state.myId,
+      tagsFor: Alerts.tagsFor,
+      isStone: (id) => flag(id, 'stone'),
+      isOnce: (id) => flag(id, 'once'),
+    });
+    const spaceName = (id) => {
+      const a = (state.actions || []).find((x) => x.id === id);
+      return a ? esc(actionName(a)) : card(id);
+    };
+    const via = (e) => (e.viaSpace ? '' : e.space ? `（工人放在「${spaceName(e.space)}」）` : '（沒有放工人）');
+    const text = (e) => {
+      if (e.t === 'card') return `打出 ${card(e.id)}（${esc(e.kinds.map((kind) => Alerts.labelOf({ kind }, e.id)).join('・'))}）`;
+      if (e.t === 'stone') return `用 ${card(e.id)} 拿到 ${e.nb} 石頭`;
+      if (e.t === 'renovate') return `<span class="rv-key">翻修成${Review.HOUSE[e.to] || ''}</span>${via(e)}`;
+      if (e.t === 'grow') return `<span class="rv-key">生第 ${e.n} 人</span>${via(e)}`;
+      return `蓋 ${e.nb} 間房`;
+    };
+    const row = (e) => `<span class="rv-r">第${e.r}回合</span>${text(e)}`;
+    const box = (k, title, html) => `<details data-rv="${k}"${reviewOpen[k] ? ' open' : ''}><summary>${title}</summary>${html}</details>`;
+    const paceTable = `<table class="heat"><thead><tr><th></th>${Object.values(PACE_COLS)
+      .map((zh) => `<th>${zh}</th>`)
+      .join('')}</tr></thead><tbody>${pace
+      .map((p) => `<tr><td class="an">${who(p.pid)}</td>${Object.keys(PACE_COLS).map((k) => `<td>${p[k] || '–'}</td>`).join('')}</tr>`)
+      .join('')}</tbody></table><div class="meta">數字是第幾回合第一次做到；– 是整場沒做到（或直接跳過）</div>`;
+    const momentHtml = moments.length
+      ? moments
+          .map(
+            (m) =>
+              `<div class="rv">${who(m.pid)}${m.steps.map((e) => `<div>${row(e)}</div>`).join('')}${
+                m.me ? `<div class="meta">你當時：${Review.HOUSE[m.me.house] || ''}、${m.me.family} 個家人</div>` : ''
+              }</div>`
+          )
+          .join('')
+      : '<div class="empty">這場對手沒有先打出關鍵卡再翻修或生人</div>';
+    const lines = timeline.map((t) => t.items.map((e) => `<div class="rv">${row(e)} ${who(e.pid)}</div>`).join('')).join('');
+    return box(
+      'review',
+      '賽後檢討',
+      `${paceTable}<h4>對手的關鍵時刻</h4>${momentHtml}<div class="meta">只列紀錄裡的先後順序，不代表一定是靠那張卡</div>${box('timeline', '整場時間軸', lines)}`
+    );
+  };
+
   const pushAssist = (heats, holdings) => {
     const heat = heats && heats[heatMode];
     if (!assistOn()) {
@@ -1125,6 +1188,7 @@
       <div class="meta">牌桌 #${esc(state.tableId)} · ${draftStatus} · 看過 ${state.seen.length} 張</div>
       ${notes.map((n) => `<div class="meta">⚠ ${esc(n)}</div>`).join('')}
       ${assistNoteHtml()}
+      ${reviewHtml()}
       ${paceHtml()}
       ${comboTableHtml(holdings)}
       ${myCombosHtml()}
@@ -1162,7 +1226,7 @@
   // character by character. Card and player names are left as BGA provides them.
 
   const T2S = Object.fromEntries(
-    [...'來来傳传匯汇學学張张戰战時时暫暂業业棄弃沒没無无發发確确紀纪結结給给綠绿職职觀观記记認认讀读資资輪轮這这過过還还錄录換换體体簡简選选顯显隱隐測测個个對对誰谁錯错兩两剛刚動动叢丛圍围場场塊块幾几廄厩後后擴扩擋挡數数於于東东樹树欄栏種种積积糧粮連连邊边釣钓開开間间階阶隨随項项頂顶順顺頭头類类馬马魚鱼與与蓋盖藝艺蘆芦裡里豬猪買买費费貼贴農农當当疊叠磚砖專专滿满別别著着採采佔占並并臨临礦矿灘滩賣卖養养標标題题麥麦葦苇訓训術术隊队柵栅']
+    [...'來来傳传匯汇學学張张戰战時时暫暂業业棄弃沒没無无發发確确紀纪結结給给綠绿職职觀观記记認认讀读資资輪轮這这過过還还錄录換换體体簡简選选顯显隱隐測测個个對对誰谁錯错兩两剛刚動动叢丛圍围場场塊块幾几廄厩後后擴扩擋挡數数於于東东樹树欄栏種种積积糧粮連连邊边釣钓開开間间階阶隨随項项頂顶順顺頭头類类馬马魚鱼與与蓋盖藝艺蘆芦裡里豬猪買买費费貼贴農农當当疊叠磚砖專专滿满別别著着採采佔占並并臨临礦矿灘滩賣卖養养標标題题麥麦葦苇訓训術术隊队柵栅檢检軸轴鍵键賽赛節节關关競竞討讨']
       .reduce((pairs, c, i, arr) => (i % 2 ? pairs : [...pairs, [c, arr[i + 1]]]), [])
   );
 
@@ -1249,6 +1313,16 @@
       collapsed = localStorage.getItem('agr-rec-collapsed') !== 'no';
     } catch (err) {}
     panel.classList.toggle('collapsed', collapsed);
+
+    // toggle 不冒泡，用 capture 接
+    root.querySelector('.body').addEventListener(
+      'toggle',
+      (e) => {
+        const k = e.target.dataset && e.target.dataset.rv;
+        if (k) reviewOpen[k] = e.target.open;
+      },
+      true
+    );
 
     // 熱度模式切換（面板內容每次重畫，所以掛在 .body 上）
     root.querySelector('.body').addEventListener('click', (e) => {
@@ -1372,6 +1446,9 @@
       if (assistOn() && !assistStats) assistStats = await Assist.loadCardStats(ext);
       if (assistOn() && !playStats && Assist.loadPlayStats) playStats = await Assist.loadPlayStats(ext);
       if (!state) return;
+    } else if (kind === 'review') {
+      reviewEvents = (payload && payload.events) || null;
+      if (!state) return;
     } else if (kind === 'round') {
       gameRound = Number(payload && typeof payload === 'object' ? payload.round : payload) || 0;
       gameAcc = (payload && payload.acc) || {};
@@ -1402,7 +1479,7 @@
 
   window.addEventListener('message', (e) => {
     if (e.source !== window || !e.data || e.data.source !== SOURCE) return;
-    if (!['snapshot', 'notif', 'cardData', 'guess', 'assistMode', 'boardState', 'round'].includes(e.data.kind)) return;
+    if (!['snapshot', 'notif', 'cardData', 'guess', 'assistMode', 'boardState', 'round', 'review'].includes(e.data.kind)) return;
     queue = queue.then(() => handle(e.data)).catch((err) => console.warn('[agr-rec] handler error', err));
   });
 })();

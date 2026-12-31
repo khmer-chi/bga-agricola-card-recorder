@@ -608,7 +608,13 @@
       post('snapshot', snapshot(g));
       postCardData([g.gamedatas.playerCards, g.gamedatas.players[g.player_id] && g.gamedatas.players[g.player_id].hand, g.gamedatas.draft]);
       keepGhosts(g);
-      detectAssistMode(g).then((mode) => post('assistMode', mode));
+      detectAssistMode(g).then((mode) => {
+        post('assistMode', mode);
+        // 賽後檢討：只有 BGA 說已結束的牌桌才送（重播的 g_gamelogs 一打開就有整場）
+        if (mode.reason !== 'replay' || !window.AgrReview || !Array.isArray(window.g_gamelogs)) return;
+        const events = window.AgrReview.extract(window.g_gamelogs).map((e) => (e.en ? { ...e, name: tr(e.en) } : e));
+        if (events.length) post('review', { events });
+      });
       window.addEventListener('message', (e) => {
         if (e.source !== window || !e.data || e.data.source !== SOURCE) return;
         // Let content.js ask for a fresh snapshot (e.g. after a manual resync).

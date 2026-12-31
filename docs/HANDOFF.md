@@ -66,6 +66,13 @@ BGA（Board Game Arena）農家樂的瀏覽器擴充功能（Chrome MV3，另有
 - 重播一律從空狀態開始（storage key 加 `:replay`，不讀也不覆蓋實戰紀錄），所以重播第 1 輪不會有組合。
 - 訊息：inject → content `assistMode`；content → inject `assist`（`{enabled, heat: {actionId: {text, level, tip, mine}}, stats: {cardId: {text, level, tip}}}`）。
 
+## 賽後檢討
+
+- `src/review.js`（`AgrReview`）兩個 world 都載入：inject.js 用 `extract(g_gamelogs)` 濃縮成事件、送 `review`；content.js `reviewHtml` 用 `build` 算節奏對照、關鍵時刻、時間軸。
+- 兩道關卡：inject.js 只在 `detectAssistMode` 回 `replay`（BGA 說已結束）才送；content.js 也要 `assistMode.reason === 'replay'` 才畫。紀錄不是從第 1 回合開始就不做。
+- 紀錄格式（2026-12-31 實測）：`startNewTurn` `{round}`；`placeFarmer` `{card, player_id}`；`renovate` `{rooms: [{type: 'roomClay'}]}`；`growFamily` `{meeple}`；`construct` `{nb, rooms}`；`gainResources` `{resources, source}`、`exchange` `{resources, resources2, source}`，`source` 是**英文卡名**（所以事件留 `en` 來對）；重來的回合是 `clearTurn` `{notifIds}`，對應每筆的 `uid`。
+- `tests/fixtures/review-arena.json` 是一場真實競技場的事件（玩家改成代號）。
+
 ## 對手提醒
 
 - `src/alerts.js`（`globalThis.AgrAlerts`，不存在時 content.js 照舊）：人工整理的卡片清單 `CARDS` + 純計算；放工人的卡分三種（使用者定義）：`cut` 插隊 = 馬上再放一個或一個工人連用兩格；`shared` 不怕佔 = 格子有人也能用，**不算插隊**；`extra` 多工人 = 多放一次但不是馬上連放。`stone: true` 的換資源卡標「換石頭」；啟用條件用 content.js 的 `assistOn()`。新牌組要手動補清單，並更新 `tests/fixtures/alert-cards.json`（網站 `/cards` 的節錄，測試用來核對 id 與效果文字）。
