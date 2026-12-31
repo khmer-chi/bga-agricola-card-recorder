@@ -20,6 +20,7 @@ BGA（Board Game Arena）農家樂的瀏覽器擴充功能（Chrome MV3，另有
 | `manifest.firefox.json` | Firefox 版（128+，`world: "MAIN"`），`scripts/build-firefox.sh` 組到 `dist/` 並打包 |
 | `src/inject.js` | 頁面 MAIN world：讀 `gameui`、攔截通知、傳完整卡牌資料、在農場上畫推測牌 / 輪次標籤 / ✎ 按鈕 |
 | `src/assist.js` | 選牌輔助的純計算：行動格名稱 / 別名對應、熱度、卡片統計 API（`agricola-bga.taiwan.im/api/v1/cards`，快取 12 小時）。載入在 content.js 之前，掛在 `globalThis.AgrAssist`；不存在時 content.js 照舊運作（離線測試就是這樣跑的） |
+| `src/alerts.js` | 對手提醒：卡片清單與純計算，見下方 |
 | `src/content.js` | isolated world：記牌狀態、推論、存檔（`chrome.storage.local`）、浮動面板（shadow DOM）、簡繁轉換 |
 | `src/background.js` | 只在 Chrome「載入未封裝項目」時有用：偵測檔案變動，自動重新載入擴充功能並重整 BGA 分頁 |
 | `tests/` | 離線測試，見下方 |
@@ -64,6 +65,14 @@ BGA（Board Game Arena）農家樂的瀏覽器擴充功能（Chrome MV3，另有
 - 回合與農場（inject.js，重播實測過）：`readRound` = 已翻開的回合卡數（`.turn-action-container` 裡有 `.action-card-holder`），輪抽時 0；`acc` = 各格 `.resource-holder[data-n]`，`taken` = 已有工人的格，`work` = 是不是工作階段（BGA 階段列 `#game-flow-panel .gf-ph` 亮（`.on`）的是第 2 格；沒收成的回合只有 3 格；讀不到 = null，徽章照標；gamestate 名稱在工作和收成會重複，不能用），有變才送 `round`（`{ round, acc, taken, work }`）。`readBoardState` 每位玩家：`family`、`rooms`、`roomType`（Wood/Clay/Stone）、`fields`（`.meeple-field`）、`fences`（`.meeple-fence`）、`sown`（板上有 `.meeple-grain/.meeple-vegetable`）、`placed`（`.farmer-holder .meeple-farmer[data-color=玩家顏色]:not(.child)`）。
 - 重播一律從空狀態開始（storage key 加 `:replay`，不讀也不覆蓋實戰紀錄），所以重播第 1 輪不會有組合。
 - 訊息：inject → content `assistMode`；content → inject `assist`（`{enabled, heat: {actionId: {text, level, tip, mine}}, stats: {cardId: {text, level, tip}}}`）。
+
+## 對手提醒
+
+- `src/alerts.js`（`globalThis.AgrAlerts`，不存在時 content.js 照舊）：人工整理的卡片清單 `CARDS` + 純計算；啟用條件用 content.js 的 `assistOn()`。新牌組要手動補清單，並更新 `tests/fixtures/alert-cards.json`（網站 `/cards` 的節錄，測試用來核對 id 與效果文字）。
+- 欄位：`once` 打出就用完、`pending` 打出後才發生（只跳提示不列）、`until` 最後有用的回合、`house` / `rooms` 限制。石房不列翻修、5 個家人不列生人、打出木棚屋 / 壁爐架後不列翻修。
+- 跳提示的基準在 `createTracker`：第一次看到的不跳；卡片與空房間分開建基準（boardState 比快照晚到）；清除紀錄、換牌桌會重設；800ms 內的合併成一則。
+- 限制：提供住房的卡（木棚屋、雙層床…）只列卡，不會算進「空房間」。傳給下家的次要發展卡只算在第一個打出的人身上。
+- `background.js` 會在 `src/` 變動（包括切分支）時重整 BGA 分頁：使用者正在對局時不要改檔或切分支。
 
 ## 推論規則
 

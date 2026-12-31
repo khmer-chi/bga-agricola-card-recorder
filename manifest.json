@@ -34,6 +34,7 @@
       ],
       "js": [
         "src/assist.js",
+        "src/alerts.js",
         "src/content.js"
       ],
       "run_at": "document_idle",

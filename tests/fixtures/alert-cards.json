@@ -1,0 +1,564 @@
+{
+ "A102_Grocer": {
+  "zh": "雜貨商",
+  "type": "occupation",
+  "descEn": [
+   "Pile the following goods on this card (<WOOD>, <GRAIN>, <REED>, <STONE>, <VEGETABLE>, <CLAY>, <REED>, <VEGETABLE>). At any time, you can buy the top good for 1 <FOOD>."
+  ]
+ },
+ "A10_WoodenShed": {
+  "zh": "木棚屋",
+  "type": "minor",
+  "descEn": [
+   "This card can only be played via a __Major Improvement__ action. It provides room for one person. You may no longer renovate."
+  ]
+ },
+ "A129_Swagman": {
+  "zh": "流浪漢",
+  "type": "occupation",
+  "descEn": [
+   "Immediately after each time you use the __Farm Expansion__ or __Grain Seeds__ action space, you can use the respective other space with the same person (even if it is occupied)."
+  ]
+ },
+ "A13_RenovationCompany": {
+  "zh": "裝修公司",
+  "type": "minor",
+  "descEn": [
+   "When you play this card, you immediately get 3 <CLAY>. Immediately after, you can renovate without paying any building resources."
+  ]
+ },
+ "A21_FamilyFriendHome": {
+  "zh": "家庭友好之家",
+  "type": "minor",
+  "descEn": [
+   "Each time you take a __Build Rooms__ action while having more rooms than people already, you also get a __Family Growth__ action and 1 <FOOD>."
+  ]
+ },
+ "A22_Telegram": {
+  "zh": "電報",
+  "type": "minor",
+  "descEn": [
+   "Add 1 to the current round for each fence in your supply and mark the corresponding round space. In that round only, you can place a person from your supply."
+  ]
+ },
+ "A25_Bassinet": {
+  "zh": "嬰兒床",
+  "type": "minor",
+  "descEn": [
+   "You can place a(nother) person on the first non-accumulating action space used in each work phase, if there is only 1 person, including newborns, on that space. (There can never be two people on __Meeting Place__.)"
+  ]
+ },
+ "A26_SleepingCorner": {
+  "zh": "牆角的床",
+  "type": "minor",
+  "descEn": [
+   "You can use any __Wish for Children__ action space even if it is occupied by one other player's person (excluding newborns)."
+  ]
+ },
+ "A28_ForestSchool": {
+  "zh": "森林學校",
+  "type": "minor",
+  "descEn": [
+   "You can consider the __Lessons__ action spaces not occupied. You can replace each <FOOD> that an occupation costs with <WOOD>."
+  ]
+ },
+ "A76_Cob": {
+  "zh": "玉米穗軸",
+  "type": "minor",
+  "descEn": [
+   "At the start of each work phase, if you have at least 1 <CLAY> in your supply, you can exchange exactly 1 <GRAIN> for 2 <CLAY> and 1 <FOOD>."
+  ]
+ },
+ "A85_Homekeeper": {
+  "zh": "居家管理人",
+  "type": "occupation",
+  "descEn": [
+   "Exactly one clay or stone room in your house can hold an additional person if the room is adjacent to both a field and a pasture."
+  ]
+ },
+ "A92_AdoptiveParents": {
+  "zh": "養父母",
+  "type": "occupation",
+  "descEn": [
+   "For 1 <FOOD>, you can take an action with offspring in the same round you get it. If you do, the offspring does not count as \"newborn\"."
+  ]
+ },
+ "A93_BedMaker": {
+  "zh": "製床者",
+  "type": "occupation",
+  "descEn": [
+   "Each time you add rooms to your house, you can also pay 1 <WOOD> and 1 <GRAIN> to immediately get a __Family Growth with Room Only__ action."
+  ]
+ },
+ "A94_LazySowman": {
+  "zh": "偷懶播種工",
+  "type": "occupation",
+  "descEn": [
+   "Each time you decline an unconditional __Sow__ action on your turn, you can immediately place another person on an action space of your choice (even if it is occupied)."
+  ]
+ },
+ "B104_SheepWalker": {
+  "zh": "牧羊童",
+  "type": "occupation",
+  "descEn": [
+   "At any time, you can exchange 1 <SHEEP> on your farmyard for either 1 <PIG>, 1 <VEGETABLE>, or 1 <STONE>."
+  ]
+ },
+ "B127_Seducer": {
+  "zh": "騙子",
+  "type": "occupation",
+  "descEn": [
+   "When you play this card in round 5 or later, you can immediately pay 1 <STONE>, 1 <GRAIN>, 1 <VEGETABLE>, and 1 <SHEEP> to take a __Family Growth Even without Room__ action."
+  ]
+ },
+ "B128_Plumber": {
+  "zh": "水管工",
+  "type": "occupation",
+  "descEn": [
+   "Each time after you use the __Major Improvement__ action space, you can take a __Renovation__ action, paying 2 <CLAY> or 2 <STONE> less for the renovation."
+  ]
+ },
+ "B129_Seatmate": {
+  "zh": "同行者",
+  "type": "occupation",
+  "descEn": [
+   "You can use the action space on round space 13 even if it is occupied by one or more people of the players to your immediate left and right."
+  ]
+ },
+ "B130_FullPeasant": {
+  "zh": "農民工",
+  "type": "occupation",
+  "descEn": [
+   "Each time after you use the __Grain Utilization__ or __Fencing__ action space while the other is unoccupied, you can pay 1 <FOOD> to use the other space with the same person."
+  ]
+ },
+ "B150_LargeScaleFarmer": {
+  "zh": "大農場主",
+  "type": "occupation",
+  "descEn": [
+   "Each time after you use the __Farm Expansion__ or __Major Improvement__ action space while the other is unoccupied, you can pay 1 <FOOD> to use that other space with the same person."
+  ]
+ },
+ "B152_JuniorArtist": {
+  "zh": "新手藝術家",
+  "type": "occupation",
+  "descEn": [
+   "Each time after you use the __Day Laborer__ action space, you can pay 1 <FOOD> to use an unoccupied __Traveling Players__ or __Lessons__ action space with the same person."
+  ]
+ },
+ "B1_UpscaleLifestyle": {
+  "zh": "上流生活風格",
+  "type": "minor",
+  "descEn": [
+   "You immediately get 5 <CLAY> and a __Renovation__ action. If you take the action, you must pay the renovation cost."
+  ]
+ },
+ "B24_Lasso": {
+  "zh": "套索",
+  "type": "minor",
+  "descEn": [
+   "You can place exactly two people immediately after one another if at least one of them uses the __Sheep Market__, __Pig Market__, or __Cattle Market__ accumulation space."
+  ]
+ },
+ "B32_Kettle": {
+  "zh": "燒水壺",
+  "type": "minor",
+  "descEn": [
+   "At any time, you can exchange 1/3/5 <GRAIN> for 3/4/5 <FOOD> and 0/1/2 bonus <SCORE>."
+  ]
+ },
+ "B33_Mantlepiece": {
+  "zh": "壁爐架",
+  "type": "minor",
+  "descEn": [
+   "When you play this card, you immediately get 1 bonus <SCORE> for each complete round left to play. You may no longer renovate your house."
+  ]
+ },
+ "B69_PottersMarket": {
+  "zh": "陶器市場",
+  "type": "minor",
+  "descEn": [
+   "At any time, you can pay 3 <CLAY> and 2 <FOOD>. If you do, place 1 <VEGETABLE> on each of the next 2 round spaces. At the start of these rounds, you get the <VEGETABLE>."
+  ]
+ },
+ "B80_HardPorcelain": {
+  "zh": "硬陶瓷",
+  "type": "minor",
+  "descEn": [
+   "At any time, you can exchange 2/3/4 <CLAY> for 1/2/3 <STONE>."
+  ]
+ },
+ "B83_MuddyPuddles": {
+  "zh": "泥濘水漥",
+  "type": "minor",
+  "descEn": [
+   "Pile (from bottom to top) 1 <PIG>, 1 <FOOD>, 1 <CATTLE>, 1 <FOOD>, and 1 <SHEEP> on this card. At any time, you can pay 1 <CLAY> to take the top good."
+  ]
+ },
+ "B85_FarmHand": {
+  "zh": "農場工人",
+  "type": "occupation",
+  "descEn": [
+   "Once this game, if you have 4 field tiles in a 2x2, you can build a stable in the center of the 2x2 during a __Build Stables__ action. This stable provides room for a person but not animals."
+  ]
+ },
+ "B87_Cottager": {
+  "zh": "佃農",
+  "type": "occupation",
+  "descEn": [
+   "Each time you use the __Day Laborer__ action space, you can also either build exactly 1 room or renovate your house. Either way, you have to pay the cost."
+  ]
+ },
+ "B88_EstablishedPerson": {
+  "zh": "創辦人",
+  "type": "occupation",
+  "descEn": [
+   "If your house has exactly 2 rooms, immediately renovate it without paying any building resources. If you do, you can immediately afterward take a __Build Fences__ action."
+  ]
+ },
+ "B92_LittleStickKnitter": {
+  "zh": "針織工",
+  "type": "occupation",
+  "descEn": [
+   "From Round 5 on, each time you use the __Sheep Market__ accumulation space, you can also take a __Family Growth with Room Only__ action."
+  ]
+ },
+ "B94_StockProtector": {
+  "zh": "儲備幹部",
+  "type": "occupation",
+  "descEn": [
+   "Each time before you use the __Fencing__ action space, you get 2 <WOOD>. Immediately after that __Fencing__ action, you can place another person."
+  ]
+ },
+ "C103_GreenGrocer": {
+  "zh": "蔬果易貨商",
+  "type": "occupation",
+  "descEn": [
+   "At the start of each round, you can make exactly one of the following exchanges: 1 <CATTLE> <ARROW> 1 <VEGETABLE>; 1 <VEGETABLE> <ARROW> 1 <CATTLE>; 2 <SHEEP> <ARROW> 1 <VEGETABLE>; 1 <VEGETABLE> <ARROW> 2 <SHEEP>; 2 <FOOD> <ARROW> 1 <GRAIN>; 1 <GRAIN> <ARROW> 2 <FOOD>"
+  ]
+ },
+ "C10_BunkBeds": {
+  "zh": "雙層床",
+  "type": "minor",
+  "descEn": [
+   "Once you have 4 rooms, your house can hold 5 people."
+  ]
+ },
+ "C127_Lover": {
+  "zh": "情聖",
+  "type": "occupation",
+  "descEn": [
+   "When you play this card, immediately pay an amount of <FOOD> equal to the number of complete rounds left to play to take a __Family Growth Even without Room__ action."
+  ]
+ },
+ "C129_SecondSpouse": {
+  "zh": "第二配偶",
+  "type": "occupation",
+  "descEn": [
+   "You can use the __Urgent Wish for Children__ action space (from round 12-13) even if it is occupied by the first person another player placed (and their newborn)."
+  ]
+ },
+ "C130_OutskirtsDirector": {
+  "zh": "鎮長",
+  "type": "occupation",
+  "descEn": [
+   "Each time you use the __Grove__ or __Hollow__ accumulation space, you can place 2 <REED> from the general supply on the other space. If you do, you can immediately place another person."
+  ]
+ },
+ "C139_BasketmakersWife": {
+  "zh": "編籃者之妻",
+  "type": "occupation",
+  "descEn": [
+   "When you play this card, you immediately get 1 <REED> and 1 <FOOD>. At any time, you can turn 1 <REED> into 2 <FOOD>."
+  ]
+ },
+ "C21_HeartofStone": {
+  "zh": "石之心",
+  "type": "minor",
+  "descEn": [
+   "Each time a __Quarry__ accumulation space is revealed, if you have room in your house, you can immediately take a __Family Growth__ action without placing a person."
+  ]
+ },
+ "C22_BasketChair": {
+  "zh": "籐椅",
+  "type": "minor",
+  "descEn": [
+   "When you play this card, you can immediately move the first person you placed this work phase to this card (unless it is on __Meeting Place__). If you do, immediately afterward, you can place another person."
+  ]
+ },
+ "C23_JobContract": {
+  "zh": "工作合約",
+  "type": "minor",
+  "descEn": [
+   "If both are unoccupied, you can use the __Day Laborer__ and the adjacent __Lessons__ action space with a single person (in that order). Afterward, both spaces are considered occupied."
+  ]
+ },
+ "C24_BedintheGrainField": {
+  "zh": "麥田中的床",
+  "type": "minor",
+  "descEn": [
+   "At the start of the next harvest, you get a __Family Growth__ action if you have room for the newborn."
+  ]
+ },
+ "C42_RavenousHunger": {
+  "zh": "貪吃鍋",
+  "type": "minor",
+  "descEn": [
+   "Immediately after each time you use the __Vegetable Seeds__ action space, you can place another person on an accumulation space and get 1 additional good of the accumulating type."
+  ]
+ },
+ "C50_StableYard": {
+  "zh": "大型馬廏",
+  "type": "minor",
+  "descEn": [
+   "When you play this card, you immediately get 1 <FOOD> for each complete round left to play. At any time, you can exchange 1 <SHEEP> plus 1 <PIG> for 1 <CATTLE>."
+  ]
+ },
+ "C57_Crudite": {
+  "zh": "前菜沙拉",
+  "type": "minor",
+  "descEn": [
+   "When you play this card, you can immediately buy exactly 1 <VEGETABLE> for 3 <FOOD>. At any time, you can discard 1 <VEGETABLE> on top of another <VEGETABLE> in a field to get 4 <FOOD>."
+  ]
+ },
+ "C85_DenBuilder": {
+  "zh": "簡屋建造者",
+  "type": "occupation",
+  "descEn": [
+   "When you live in a clay or stone house, you can pay 1 <GRAIN> and 2 <FOOD>. If you do, for the rest of the game, this card provides room for exactly one person."
+  ]
+ },
+ "C92_AutumnMother": {
+  "zh": "秋之母",
+  "type": "occupation",
+  "descEn": [
+   "Immediately before each harvest, if you have room in your house, you can take a __Family Growth__ action for 3 <FOOD>."
+  ]
+ },
+ "C93_InnerDistrictsDirector": {
+  "zh": "里長伯",
+  "type": "occupation",
+  "descEn": [
+   "Each time you use the __Forest__ or __Clay Pit__ accumulation space, you can place 1 <STONE> from the general supply on the other space. If you do, you can immediately place another person."
+  ]
+ },
+ "D103_CanalBoatman": {
+  "zh": "運河船夫",
+  "type": "occupation",
+  "descEn": [
+   "Each time you use __Fishing__ or __Reed Bank__, you can pay 1 <FOOD> to immediately place another person on this card. If you do, you get your choice of 3 <STONE> or 1 <GRAIN> plus 1 <VEGETABLE>."
+  ]
+ },
+ "D10_StorksNest": {
+  "zh": "鸛鳥巢",
+  "type": "minor",
+  "descEn": [
+   "In the returning home phase of each round, if you have more rooms than people, you can pay 1 <FOOD> to take a __Family Growth__ action."
+  ]
+ },
+ "D114_SeedTrader": {
+  "zh": "種子交易商",
+  "type": "occupation",
+  "descEn": [
+   "Place 2 <GRAIN> and 2 <VEGETABLE> on this card. You can buy them at any time. Each <GRAIN> costs 2 <FOOD>; each <VEGETABLE> costs 3 <FOOD>."
+  ]
+ },
+ "D122_ClayCarrier": {
+  "zh": "運泥工",
+  "type": "occupation",
+  "descEn": [
+   "When you play this card, you immediately get 2 <CLAY>. At any time, but only once per round, you can buy 2 <CLAY> for 2 <FOOD>."
+  ]
+ },
+ "D124_Emissary": {
+  "zh": "特使",
+  "type": "occupation",
+  "descEn": [
+   "At any time, you can place a good from your supply on this card to get 1 <STONE>. You must place different goods on this card. (<FOOD> is also considered a good.)"
+  ]
+ },
+ "D13_Trowel": {
+  "zh": "小鏟子",
+  "type": "minor",
+  "descEn": [
+   "At any time, you can renovate your house to stone. From a wooden house, this costs 1 <STONE>, 1 <REED>, and 1 <FOOD> per room. From a clay house, this costs 1 <STONE> per room."
+  ]
+ },
+ "D150_GodlySpouse": {
+  "zh": "虔誠的配偶",
+  "type": "occupation",
+  "descEn": [
+   "Each time you take a __Family Growth__ action with the second person you place in a round, return the first person you placed home, unless it is on the __Meeting Place__ action space."
+  ]
+ },
+ "D151_SpinDoctor": {
+  "zh": "創意提供者",
+  "type": "occupation",
+  "descEn": [
+   "Immediately after each time you use the __Traveling Players__ accumulation space, you can place another person on an action space of your choice, regardless of whether the action space is occupied."
+  ]
+ },
+ "D162_ClayFirer": {
+  "zh": "燒土工",
+  "type": "occupation",
+  "descEn": [
+   "When you play this card, you immediately get 2 <CLAY>. At any time, you can turn <CLAY> into <STONE>: you get 1 <STONE> for 2 <CLAY>, and 2 <STONE> for 3 <CLAY>."
+  ]
+ },
+ "D22_WorkPermit": {
+  "zh": "工作許可",
+  "type": "minor",
+  "descEn": [
+   "Add 1 to the current round for each building resource you have and place 1 person from your supply on the corresponding round space. In that round, you can use the person."
+  ]
+ },
+ "D23_PioneeringSpirit": {
+  "zh": "開拓精神",
+  "type": "minor",
+  "descEn": [
+   "This card is an action space for you only. In rounds 3-5, it provides a __Renovation__ action. In rounds 6-8, it provides your choice of 1 <VEGETABLE>, <PIG>, or <CATTLE>."
+  ]
+ },
+ "D24_BrotherlyLove": {
+  "zh": "兄弟情",
+  "type": "minor",
+  "descEn": [
+   "As long as you have exactly 4 people, in the work phase of each round, you can place your third and fourth person immediately after one another, even on the same action space."
+  ]
+ },
+ "D2_DwellingPlan": {
+  "zh": "居住計劃",
+  "type": "minor",
+  "descEn": [
+   "You can immediately take a __Renovation__ action."
+  ]
+ },
+ "D85_Reader": {
+  "zh": "讀者",
+  "type": "occupation",
+  "descEn": [
+   "As soon as you have 6 (__7 in draft mode__) occupations in front of you (including this one), this card provides room for one person."
+  ]
+ },
+ "D93_SheepInspector": {
+  "zh": "羊群檢查員",
+  "type": "occupation",
+  "descEn": [
+   "Once per work phase, after you complete a person action, you can pay 1 <SHEEP> and 2 <FOOD> to return another person you placed home, unless it is on the __Meeting Place__ action space."
+  ]
+ },
+ "D94_HenpeckedHusband": {
+  "zh": "怕太太的人",
+  "type": "occupation",
+  "descEn": [
+   "Each time you take a __Build Rooms__ action with the second person you place, return the first person you placed home, unless it is on the __Meeting Place__ action space."
+  ]
+ },
+ "E102_Acquirer": {
+  "zh": "收購者",
+  "type": "occupation",
+  "descEn": [
+   "At the start of each round, you can pay <FOOD> equal to the number of people you have to buy 1 good of your choice from the general supply."
+  ]
+ },
+ "E106_EmergencySeller": {
+  "zh": "緊急賣家",
+  "type": "occupation",
+  "descEn": [
+   "When you play this card, you can immediately turn as many building resources into food as you have people:",
+   "<WOOD>/<CLAY> <ARROW> 2 <FOOD>",
+   "<REED>/<STONE> <ARROW> 3 <FOOD>"
+  ]
+ },
+ "E10_StrawHat": {
+  "zh": "草帽",
+  "type": "minor",
+  "descEn": [
+   "At the end of the work phases of rounds 3 and 6, you can move your person from the __Farmland__ action space to an unoccupied action space and take that action, or get 1 <FOOD>."
+  ]
+ },
+ "E125_DelayedWayfarer": {
+  "zh": "晚來的旅人",
+  "type": "occupation",
+  "descEn": [
+   "When you play this card, you immediately get 1 building resource of your choice and, once all people have been placed this round, you can place a person from your supply."
+  ]
+ },
+ "E129_Imitator": {
+  "zh": "模仿者",
+  "type": "occupation",
+  "descEn": [
+   "If you have a person on the __Day Laborer__ action space, you can use non-accumulating round 1-9 action spaces even if they are occupied."
+  ]
+ },
+ "E13_StoneHouseReconstruction": {
+  "zh": "重建石屋",
+  "type": "minor",
+  "descEn": [
+   "At any time, you can renovate your clay house to a stone house without placing a person. (You must pay the normal renovation cost.)"
+  ]
+ },
+ "E150_RockBeater": {
+  "zh": "敲石者",
+  "type": "occupation",
+  "descEn": [
+   "You can use an action space providing both stone and a different building resource even if it is occupied by another player. Stone rooms cost you 2 <STONE> less each."
+  ]
+ },
+ "E151_DeliveryNurse": {
+  "zh": "分娩護士",
+  "type": "occupation",
+  "descEn": [
+   "Once this game, if you have all types of animals, you can use any __Wish for Children__ action space even without room."
+  ]
+ },
+ "E21_SheepRug": {
+  "zh": "羊毛地毯",
+  "type": "minor",
+  "descEn": [
+   "You can use any __Wish for Children__ action space, even if it is occupied by another player's person (excluding newborns)."
+  ]
+ },
+ "E2_RenovationMaterials": {
+  "zh": "翻修材料",
+  "type": "minor",
+  "descEn": [
+   "Immediately renovate to clay at no cost. (You must pay the cost of this card though.)"
+  ]
+ },
+ "E85_MasterTanner": {
+  "zh": "製革大師",
+  "type": "occupation",
+  "descEn": [
+   "For each <PIG> or <CATTLE> you turn into <FOOD>, you can place 1 of that <FOOD> on this card. While its <FOOD> equals your number of rooms, this card provides room for 1 person."
+  ]
+ },
+ "E87_MasterRenovator": {
+  "zh": "翻修大師",
+  "type": "occupation",
+  "descEn": [
+   "At the end of the work phases of rounds 7 and 9, you can take a __Renovation__ action without placing a person and pay 1 building resource of your choice less."
+  ]
+ },
+ "E92_FieldDoctor": {
+  "zh": "野地醫生",
+  "type": "occupation",
+  "descEn": [
+   "Once this game, if you live in a house with exactly 2 rooms surrounded by 4 field tiles, you can use any __Wish for Children__ action space even without room."
+  ]
+ },
+ "E93_Motivator": {
+  "zh": "激勵者",
+  "type": "occupation",
+  "descEn": [
+   "On your first turn each round, if you have no unused farmyard spaces, you can place a person from your supply."
+  ]
+ },
+ "E94_Prophet": {
+  "zh": "預言家",
+  "type": "occupation",
+  "descEn": [
+   "When you play this card, immediately take a __Renovation__ action. Afterward, you can take a __Build Fences__ action. (Both actions require their usual cost.)"
+  ]
+ }
+}

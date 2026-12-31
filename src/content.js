@@ -15,6 +15,12 @@
   let queue = Promise.resolve();
   // 選牌輔助（src/assist.js）：assistMode 由 inject.js 判斷，assistStats 是 API 的卡片統計
   const Assist = globalThis.AgrAssist || null;
+  // 對手提醒（src/alerts.js）：不存在時整個功能略過；啟用條件跟選牌輔助相同
+  const Alerts = globalThis.AgrAlerts || null;
+  const alertTracker = Alerts ? Alerts.createTracker() : null;
+  let boardReady = false; // 收到過 boardState（空房間的基準要等它）
+  let alertQueue = []; // 剛發生、還沒跳提示的提醒
+  let alertTimer = null;
   let assistMode = null; // { allowed, reason }
   let assistStats = null; // { stats: {id: {...}}, meta, fetchedAt }
   let boardState = {}; // { pid: { family, rooms } }：inject.js 從畫面讀的農場狀態
@@ -334,6 +340,15 @@
     .head button:hover { opacity: 1; }
     .body { overflow: auto; padding: 6px 8px 8px; }
     .collapsed .body { display: none; }
+    .alerts { flex: none; max-height: 24vh; overflow: auto; padding: 4px 8px; background: #fff0d9; border-bottom: 1px solid #e2c48f; border-radius: 0 0 7px 7px; }
+    .alerts:empty { display: none; }
+    .alert-row { margin: 2px 0; line-height: 1.6; }
+    .al { display: inline-block; padding: 0 5px; border-radius: 7px; color: #fff; font-size: 11px; line-height: 16px; cursor: help; }
+    .al-room, .al-growth { background: #b02e1f; }
+    .al-renovate { background: #a5561c; }
+    .al-cut { background: #6a3d9a; }
+    .al-convert { background: #4d6b7d; }
+    .al-held { opacity: .7; }
     .meta { color: #7a6548; margin-bottom: 4px; }
     h4 { margin: 8px 0 4px; font-size: 12px; color: #6b4f2a; border-bottom: 1px solid #e2d3b4; padding-bottom: 2px; }
     h5 { margin: 4px 0 2px; font-size: 11px; color: #7a6548; font-weight: 600; }
@@ -351,7 +366,7 @@
     .card.guessed { border-color: #7b4bb3; box-shadow: inset 0 0 0 1px #7b4bb3; opacity: .85; }
     .card.by-guess { border-color: #7b4bb3; }
     .card.by-guess .badge { background: #7b4bb3; }
-    .toast { position: fixed; z-index: 2147483001; left: 50%; top: 12px; transform: translateX(-50%); max-width: 420px;
+    .toast { position: fixed; z-index: 2147483001; left: 50%; top: 12px; transform: translateX(-50%); max-width: 420px; white-space: pre-line;
       padding: 8px 12px; border-radius: 8px; background: #4a2f70; color: #fff; font: 13px/1.4 -apple-system, "PingFang TC", sans-serif;
       box-shadow: 0 4px 14px rgba(0,0,0,.3); }
     .legend { display: flex; gap: 10px; margin: 2px 0 4px; color: #7a6548; }
@@ -868,6 +883,75 @@
       .join('')}<div class="meta">跟已做到的人比；已扣掉玩家實力（agricola-bga.taiwan.im）</div>`;
   };
 
+  // ---------- 對手提醒：翻修 / 生人 / 插隊 / 換資源的卡，與空房間 ----------
+  const ALERT_DELAY = 800; // 同一波更新（例如重播跳步）合併成一則提示
+  const ALERT_TOAST_MAX = 3;
+  const alertsOn = () => !!Alerts && assistOn();
+  const computeAlerts = (holdings) =>
+    alertsOn()
+      ? Alerts.opponentAlerts({
+          order: state.playerOrder.length ? state.playerOrder : Object.keys(state.players),
+          myId: state.myId,
+          played: state.played,
+          certain: holdings.certain,
+          guessed: holdings.guessed,
+          board: boardState,
+          round: gameRound,
+        })
+      : [];
+  const kindZh = (a) => conv(Alerts.KINDS[a.kind]);
+  const roomText = (a) => conv(`房間 ${a.rooms} > 家人 ${a.family}`);
+  const alertLine = (a) =>
+    a.kind === 'room' ? `${pname(a.pid)}${conv('：有空房間，可以生人')}（${roomText(a)}）` : `${pname(a.pid)}${conv(' 打出 ')}${cardName(a.cardId)}（${kindZh(a)}）：${conv(a.note)}`;
+
+  const resetAlerts = () => {
+    clearTimeout(alertTimer);
+    alertTimer = null;
+    alertQueue = [];
+    if (alertTracker) alertTracker.reset();
+  };
+  const flushAlerts = () => {
+    alertTimer = null;
+    const list = alertQueue;
+    alertQueue = [];
+    if (!alertsOn() || !list.length) return;
+    const lines = list.slice(0, ALERT_TOAST_MAX).map((a) => '⚠ ' + alertLine(a));
+    if (list.length > ALERT_TOAST_MAX) lines.push(conv(`還有 ${list.length - ALERT_TOAST_MAX} 項，看面板的提醒列`));
+    showToast(lines.join('\n'));
+  };
+  const trackAlerts = (alerts) => {
+    if (!alertsOn()) return;
+    const fresh = alertTracker.update(alerts, boardReady);
+    if (!fresh.length) return;
+    alertQueue.push(...fresh);
+    clearTimeout(alertTimer);
+    alertTimer = setTimeout(flushAlerts, ALERT_DELAY);
+  };
+
+  // 面板標題下面的提醒列（收合時也看得到）：每位對手一行，已打出的在前、推測在手上的調暗
+  const alertsHtml = (alerts) => {
+    const byPid = new Map();
+    for (const a of alerts.filter((x) => x.listed)) byPid.set(a.pid, [...(byPid.get(a.pid) || []), a]);
+    return [...byPid]
+      .map(([pid, list]) => {
+        // 同一張卡有多種就合併成一格
+        const groups = new Map();
+        for (const a of list) groups.set(a.cardId || a.kind, [...(groups.get(a.cardId || a.kind) || []), a]);
+        const chips = [...groups.values()].map((g) => {
+          const a = g[0];
+          if (a.kind === 'room') return `<span class="al al-room" title="${esc(roomText(a))}">${esc(kindZh(a))} ${a.rooms}&gt;${a.family}</span>`;
+          const held = a.status !== 'played';
+          const where = held ? `${conv(a.status === 'certain' ? '確定在手上，還沒打出' : '你猜在他手上，還沒打出')}\n` : '';
+          const tip = where + g.map((x) => `${kindZh(x)}：${conv(x.note)}`).join('\n');
+          return `<span class="al al-${a.kind}${held ? ' al-held' : ''}" title="${esc(tip)}">${held ? BADGE[a.status] : ''}${esc(g.map(kindZh).join('・'))} <span class="pname">${esc(
+            cardName(a.cardId)
+          )}</span></span>`;
+        });
+        return `<div class="alert-row"><span class="dot" style="background:#${esc((state.players[pid] || {}).color || '999')}"></span><span class="pname">${esc(pname(pid))}</span> ${chips.join(' ')}</div>`;
+      })
+      .join('');
+  };
+
   const pushAssist = (heats, holdings) => {
     const heat = heats && heats[heatMode];
     if (!assistOn()) {
@@ -920,6 +1004,16 @@
           statSpec[id].opp = { text: conv(`對手要${o[0].score.toFixed(1)}`), color: (state.players[o[0].pid] || {}).color || '' };
           statSpec[id].tip += '\n\n' + oppTip(o);
         }
+      }
+    }
+    // 輪抽：牌包裡能插隊 / 翻修 / 生人 / 換資源的卡（沒有統計資料也標）
+    if (Alerts) {
+      for (const id of state.currentPile) {
+        const tags = Alerts.tagsFor(id);
+        if (!tags.length) continue;
+        const spec = (statSpec[id] = statSpec[id] || { text: '', level: 's-mid', tip: '' });
+        spec.alert = tags.map(kindZh).join('・');
+        spec.tip += (spec.tip ? '\n\n' : '') + tags.map((t) => `⚠ ${kindZh(t)}：${conv(t.note)}`).join('\n');
       }
     }
     window.postMessage({ source: SOURCE, kind: 'assist', payload: { enabled: true, heat: heatSpec, stats: statSpec, play: playSpec(heats) } }, window.location.origin);
@@ -975,6 +1069,9 @@
     pushGhosts(holdings);
     const heats = computeAssist(holdings);
     if (Assist) pushAssist(heats, holdings);
+    const alerts = computeAlerts(holdings);
+    trackAlerts(alerts);
+    panel.querySelector('.alerts').innerHTML = alertsHtml(alerts);
 
     const playersHtml = order
       .map((pid) => {
@@ -1063,7 +1160,7 @@
   // character by character. Card and player names are left as BGA provides them.
 
   const T2S = Object.fromEntries(
-    [...'來来傳传匯汇學学張张戰战時时暫暂業业棄弃沒没無无發发確确紀纪結结給给綠绿職职觀观記记認认讀读資资輪轮這这過过還还錄录換换體体簡简選选顯显隱隐測测個个對对誰谁錯错']
+    [...'來来傳传匯汇學学張张戰战時时暫暂業业棄弃沒没無无發发確确紀纪結结給给綠绿職职觀观記记認认讀读資资輪轮這这過过還还錄录換换體体簡简選选顯显隱隐測测個个對对誰谁錯错兩两剛刚動动叢丛圍围場场塊块幾几廄厩後后擴扩擋挡數数於于東东樹树欄栏種种積积糧粮連连邊边釣钓開开間间階阶隨随項项頂顶順顺頭头類类馬马魚鱼與与蓋盖藝艺蘆芦裡里豬猪買买費费貼贴農农當当疊叠磚砖專专滿满別别著着採采佔占並并臨临礦矿灘滩賣卖養养標标題题麥麦葦苇訓训術术隊队柵栅']
       .reduce((pairs, c, i, arr) => (i % 2 ? pairs : [...pairs, [c, arr[i + 1]]]), [])
   );
 
@@ -1123,6 +1220,7 @@
           <button data-act="reset" data-tw="清除本桌紀錄">✕</button>
           <button data-act="toggle" data-tw="收合">▾</button>
         </div>
+        <div class="alerts"></div>
         <div class="body"></div>
       </div>`;
     document.body.appendChild(host);
@@ -1190,6 +1288,7 @@
         if (window.confirm(conv('清除這桌的記牌紀錄？'))) {
           const keep = { tableId: state.tableId, myId: state.myId };
           state = Object.assign(emptyState(), keep);
+          resetAlerts();
           save();
           window.postMessage({ source: SOURCE, kind: 'requestSnapshot' }, window.location.origin);
         }
@@ -1248,6 +1347,7 @@
       const key = `agr:${payload.tableId}:${payload.myId}${payload.isReplay ? ':replay' : ''}`;
       if (key !== storageKey) {
         storageKey = key;
+        resetAlerts();
         const saved = payload.isReplay ? null : await load(key);
         // Older saves have an incompatible draft model; start fresh rather than misreport.
         state = Object.assign(emptyState(), saved && saved.version === emptyState().version ? saved : null);
@@ -1278,6 +1378,7 @@
       if (!state || !assistOn()) return;
     } else if (kind === 'boardState') {
       boardState = payload || {};
+      boardReady = true;
       if (!state || !assistOn()) return; // 只影響熱度：停用時不用重畫
     }
     if (state) pruneGuesses().forEach(showToast);
