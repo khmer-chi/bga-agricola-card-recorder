@@ -19,11 +19,16 @@ const BOARD = `
   <div class="turn-action-container" id="turn_1">${space('ActionFencing')}</div>
   <div class="turn-action-container" id="turn_2">${farmer(98)}</div>`;
 
-const run = (url, body = '', during = null) =>
+// info = 假的 tableinfos 回應；預設是已結束的牌桌
+const run = (url, body = '', during = null, info = { status: 1, data: { status: 'archive', unranked: '0', options: { 201: { value: '2' } } } }, gameui = {}) =>
   new Promise((resolve, reject) => {
     const dom = new JSDOM(`<!doctype html><body>${body}</body>`, { url, runScripts: 'outside-only', pretendToBeVisual: true });
     const w = dom.window;
     w.CSS = { escape: (x) => String(x) }; // jsdom has no CSS.escape; ids here are plain
+    w.fetch = async () => {
+      if (!info) throw new Error('offline');
+      return { json: async () => info };
+    };
     const posted = [];
     w.addEventListener('message', (e) => {
       if (e.data && e.data.source === 'agr-rec') posted.push(JSON.parse(JSON.stringify(e.data))); // leave jsdom's realm
@@ -44,6 +49,7 @@ const run = (url, body = '', during = null) =>
         },
       },
     };
+    Object.assign(w.gameui, gameui);
     w.eval(fs.readFileSync(path.join(__dirname, '..', 'src', 'inject.js'), 'utf8'));
     (async () => {
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -67,6 +73,30 @@ const run = (url, body = '', during = null) =>
   assert.strictEqual(snap.payload.isReplay, true, 'the replay iframe (/archive/archive/frame.html) counts as a replay');
   const mode = posted.find((m) => m.kind === 'assistMode');
   assert.deepStrictEqual(mode && mode.payload, { allowed: true, reason: 'replay' });
+
+  // 啟用條件只看 BGA 回的牌桌狀態：進行中的競技場 / 排名賽，就算網址或 gameui 看起來像重播也要停用
+  const table = (status, value, unranked = '0') => ({ status: 1, data: { status, unranked, options: { 201: { value } } } });
+  const LIVE = 'https://boardgamearena.com/10/agricola?table=1';
+  const FRAME = 'https://boardgamearena.com/archive/archive/frame.html?table=1';
+  const like = { archive_uuid: 'x', instantaneousMode: true };
+  for (const [url, info, gameui, want] of [
+    [LIVE, table('play', '2'), {}, 'false arena'],
+    [LIVE, table('play', '2'), like, 'false arena'],
+    [FRAME, table('play', '2'), like, 'false arena'],
+    [LIVE, table('play', '2', '1'), like, 'false arena'],
+    [LIVE, table('play', '0'), like, 'false ranked'],
+    [LIVE, table('play', '1'), {}, 'true friendly'],
+    [LIVE, table('play', '0', '1'), {}, 'true unranked'],
+    [LIVE, table('finished', '2'), {}, 'true replay'],
+    [FRAME, null, like, 'false unknown'],
+    [FRAME, { status: 0 }, like, 'false unknown'],
+    [FRAME, { status: 1, data: {} }, like, 'false unknown'],
+  ]) {
+    const msgs = await run(url, '', null, info, gameui);
+    const m = msgs.find((x) => x.kind === 'assistMode').payload;
+    assert.strictEqual(`${m.allowed} ${m.reason}`, want, `${url} ${JSON.stringify(info)}`);
+    assert.strictEqual(msgs.find((x) => x.kind === 'snapshot').payload.isReplay, url === FRAME);
+  }
 
   // 臨時工人不算家人；有工人的格列在 taken；窄格徽章掛在下緣
   await run('https://boardgamearena.com/archive/archive/frame.html?table=933562596', BOARD, async (w, msgs, wait) => {

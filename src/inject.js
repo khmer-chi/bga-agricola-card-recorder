@@ -90,7 +90,8 @@
       myId: me,
       isSpectator: !!g.isSpectator,
       // Replays run inside /archive/archive/frame.html (older links: /archive/replay/...).
-      isReplay: /^\/archive\//.test(window.location.pathname) || !!g.archive_uuid || !!g.instantaneousMode,
+      // 只看網址：archive_uuid / instantaneousMode 在進行中的對局也可能有值，會害紀錄存到重播那份
+      isReplay: /^\/archive\//.test(window.location.pathname),
       isBeginner: !!d.isBeginner,
       playerOrder: (d.playerorder || []).map(String),
       players,
@@ -107,19 +108,26 @@
 
   // ---------- 選牌輔助：只在重播、朋友局、不計分局啟用 ----------
   // 排名賽與競技場的進行中對局一律停用（BGA 不允許對局中使用外部輔助）。判斷不出來時也停用。
+  // 一律以 BGA 回的牌桌狀態為準：已結束（finished / archive）才算重播。不能只看網址或 gameui.archive_uuid，
+  // 進行中的競技場曾經因此被當成重播（2026-12-31）。
+  const ENDED = new Set(['finished', 'archive']);
+  const fetchTableInfo = async (g) => {
+    const token = (window.bgaConfig && window.bgaConfig.requestToken) || '';
+    const res = await fetch(`/table/table/tableinfos.html?id=${encodeURIComponent(g.table_id)}`, {
+      headers: { 'x-request-token': token, 'x-requested-with': 'XMLHttpRequest' },
+      credentials: 'include',
+    });
+    const j = await res.json();
+    return j && Number(j.status) === 1 && j.data ? j.data : null;
+  };
   const detectAssistMode = async (g) => {
-    if (/^\/archive\//.test(window.location.pathname) || g.archive_uuid) return { allowed: true, reason: 'replay' };
     try {
-      const token = (window.bgaConfig && window.bgaConfig.requestToken) || '';
-      const res = await fetch(`/table/table/tableinfos.html?id=${encodeURIComponent(g.table_id)}`, {
-        headers: { 'x-request-token': token, 'x-requested-with': 'XMLHttpRequest' },
-        credentials: 'include',
-      });
-      const j = await res.json();
-      if (!j || Number(j.status) !== 1 || !j.data) return { allowed: false, reason: 'unknown' };
-      const mode = String((j.data.options && j.data.options['201'] && j.data.options['201'].value) ?? '');
+      const d = await fetchTableInfo(g);
+      if (!d || !d.status) return { allowed: false, reason: 'unknown' };
+      if (ENDED.has(String(d.status))) return { allowed: true, reason: 'replay' };
+      const mode = String((d.options && d.options['201'] && d.options['201'].value) ?? '');
       if (mode === '2') return { allowed: false, reason: 'arena' };
-      if (String(j.data.unranked) === '1') return { allowed: true, reason: 'unranked' };
+      if (String(d.unranked) === '1') return { allowed: true, reason: 'unranked' };
       if (mode === '1') return { allowed: true, reason: 'friendly' };
       return { allowed: false, reason: 'ranked' };
     } catch (e) {

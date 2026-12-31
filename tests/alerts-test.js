@@ -14,7 +14,9 @@ const DB = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'alert-ca
 const HINT = {
   renovate: /renovat/i,
   growth: /Family Growth|Wish for Children|room for|hold (an additional person|5 people)/i,
-  cut: /occupied|place|same person|both spaces|return|offspring|use the person|move your person/i,
+  cut: /place|same person|single person/i,
+  shared: /occupied|only 1 person|not occupied/i,
+  extra: /place a person|return|offspring|newborn|move your person|person/i,
   convert: /exchange|buy|pay|turn|place a good/i,
 };
 for (const [id, card] of Object.entries(L.CARDS)) {
@@ -31,6 +33,20 @@ for (const id of L.NO_RENOVATE) assert.match(DB[id].descEn.join(' '), /no longer
 assert.deepStrictEqual(L.tagsFor('A1_Nothing'), []);
 assert.deepStrictEqual(L.tagsFor('constructor'), []);
 
+// 使用者定義：格子有人也能用不算插隊；翻修卡也不算
+const kinds = (id) => L.tagsFor(id).map((t) => t.kind).join();
+for (const id of ['E129_Imitator', 'A28_ForestSchool', 'B129_Seatmate', 'E150_RockBeater', 'A25_Bassinet']) assert.strictEqual(kinds(id), 'shared', id);
+for (const id of ['C129_SecondSpouse', 'E21_SheepRug', 'A26_SleepingCorner']) assert.strictEqual(kinds(id), 'growth,shared', id);
+assert.strictEqual(kinds('B24_Lasso'), 'cut');
+assert.strictEqual(kinds('D151_SpinDoctor'), 'cut,shared');
+assert.strictEqual(kinds('A22_Telegram'), 'extra');
+for (const [id, c] of Object.entries(L.CARDS)) {
+  if (c.renovate) assert(!c.cut, `${id}: 翻修卡不算插隊`);
+  if (c.stone) assert.match(DB[id].descEn.join(' '), /<STONE>|good of your choice/, id);
+}
+assert.strictEqual(L.labelOf({ kind: 'convert' }, 'C143_StoneBuyer'), '換石頭');
+assert.strictEqual(L.labelOf({ kind: 'convert' }, 'B32_Kettle'), '換資源');
+
 // ---------- 純計算 ----------
 const wood = { family: 2, rooms: 2, roomType: 'Wood' };
 const calc = (o) => L.opponentAlerts({ order: ['me', 'p1', 'p2'], myId: 'me', round: 5, ...o });
@@ -38,7 +54,7 @@ const brief = (o) => calc(o).map((a) => `${a.pid}:${a.cardId ? a.cardId.split('_
 const T = 'D13_Trowel';
 
 assert.deepStrictEqual(brief({ played: { [T]: 'p1', B80_HardPorcelain: 'me' } }), ['p1:D13:renovate:played'], '自己的不列');
-assert.deepStrictEqual(brief({ certain: { p1: [T] }, guessed: { p2: ['E21_SheepRug'] } }), ['p1:D13:renovate:certain', 'p2:E21:growth:guessed', 'p2:E21:cut:guessed']);
+assert.deepStrictEqual(brief({ certain: { p1: [T] }, guessed: { p2: ['E21_SheepRug'] } }), ['p1:D13:renovate:certain', 'p2:E21:growth:guessed', 'p2:E21:shared:guessed']);
 assert.deepStrictEqual(brief({ played: { [T]: 'p1' }, board: { p1: { ...wood, roomType: 'Stone' } } }), [], '石房不用翻修');
 assert.deepStrictEqual(brief({ played: { [T]: 'p1', B33_Mantlepiece: 'p1' } }), [], '壁爐架：不能再翻修');
 assert.deepStrictEqual(brief({ certain: { p1: ['E2_RenovationMaterials'] }, board: { p1: { ...wood, roomType: 'Clay' } } }), [], '只能翻成磚房');
@@ -123,7 +139,7 @@ const FLUSH = 1000;
     await t.send('snapshot', snap());
     assert.strictEqual(t.strip().textContent, '', '還不知道牌桌類型：不顯示');
     await t.send('assistMode', { allowed: true, reason: 'friendly' }, FLUSH);
-    assert.match(t.strip().textContent, /張三\s*空房間 3>2\s*換資源 硬陶瓷/);
+    assert.match(t.strip().textContent, /張三\s*空房間 3>2\s*換石頭 硬陶瓷/);
     assert(t.sr().querySelector('.wrap').classList.contains('collapsed'), '面板收合');
     assert(!t.strip().closest('.body'), '提醒列在 .body 外，收合也看得到');
     assert.deepStrictEqual(t.toasts(), [], '載入時不跳提示');
@@ -172,8 +188,8 @@ const FLUSH = 1000;
     assert.deepStrictEqual(t.toasts(), []);
     const { stats } = t.assist();
     assert.deepStrictEqual(Object.keys(stats), ['E21_SheepRug']);
-    assert.strictEqual(stats.E21_SheepRug.alert, '生人・插隊');
-    assert.match(stats.E21_SheepRug.tip, /插隊：生育格有別人也能用/);
+    assert.strictEqual(stats.E21_SheepRug.alert, '生人・不怕佔');
+    assert.match(stats.E21_SheepRug.tip, /不怕佔：生育格有別人也能用/);
   }
   // 競技場 / 排名賽 / 判斷不出來：什麼都沒有
   for (const reason of ['arena', 'ranked', 'unknown']) {
@@ -193,7 +209,7 @@ const FLUSH = 1000;
     await t.send('snapshot', snap());
     await t.send('assistMode', { allowed: true, reason: 'replay' });
     await t.send(...buy('D13_Trowel', '小鏟子', 'p1'), FLUSH);
-    assert.match(t.strip().textContent, /張三\s*换资源 硬陶瓷\s*翻修 小鏟子/);
+    assert.match(t.strip().textContent, /張三\s*换石头 硬陶瓷\s*翻修 小鏟子/);
     assert.match(t.toasts()[0], /張三 打出 小鏟子（翻修）：随时可翻修成石房，木屋也能直接翻，不用放工人/);
   }
   // 沒有 alerts.js：照舊運作

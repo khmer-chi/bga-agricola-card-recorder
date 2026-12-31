@@ -347,6 +347,8 @@
     .al-room, .al-growth { background: #b02e1f; }
     .al-renovate { background: #a5561c; }
     .al-cut { background: #6a3d9a; }
+    .al-shared { background: #2f5d8a; }
+    .al-extra { background: #3a7d44; }
     .al-convert { background: #4d6b7d; }
     .al-held { opacity: .7; }
     .meta { color: #7a6548; margin-bottom: 4px; }
@@ -899,7 +901,7 @@
           round: gameRound,
         })
       : [];
-  const kindZh = (a) => conv(Alerts.KINDS[a.kind]);
+  const kindZh = (a, id) => conv(Alerts.labelOf(a, id));
   const roomText = (a) => conv(`房間 ${a.rooms} > 家人 ${a.family}`);
   const alertLine = (a) =>
     a.kind === 'room' ? `${pname(a.pid)}${conv('：有空房間，可以生人')}（${roomText(a)}）` : `${pname(a.pid)}${conv(' 打出 ')}${cardName(a.cardId)}（${kindZh(a)}）：${conv(a.note)}`;
@@ -943,7 +945,7 @@
           const held = a.status !== 'played';
           const where = held ? `${conv(a.status === 'certain' ? '確定在手上，還沒打出' : '你猜在他手上，還沒打出')}\n` : '';
           const tip = where + g.map((x) => `${kindZh(x)}：${conv(x.note)}`).join('\n');
-          return `<span class="al al-${a.kind}${held ? ' al-held' : ''}" title="${esc(tip)}">${held ? BADGE[a.status] : ''}${esc(g.map(kindZh).join('・'))} <span class="pname">${esc(
+          return `<span class="al al-${a.kind}${held ? ' al-held' : ''}" title="${esc(tip)}">${held ? BADGE[a.status] : ''}${esc(g.map((x) => kindZh(x)).join('・'))} <span class="pname">${esc(
             cardName(a.cardId)
           )}</span></span>`;
         });
@@ -1012,8 +1014,8 @@
         const tags = Alerts.tagsFor(id);
         if (!tags.length) continue;
         const spec = (statSpec[id] = statSpec[id] || { text: '', level: 's-mid', tip: '' });
-        spec.alert = tags.map(kindZh).join('・');
-        spec.tip += (spec.tip ? '\n\n' : '') + tags.map((t) => `⚠ ${kindZh(t)}：${conv(t.note)}`).join('\n');
+        spec.alert = tags.map((t) => kindZh(t, id)).join('・');
+        spec.tip += (spec.tip ? '\n\n' : '') + tags.map((t) => `⚠ ${kindZh(t, id)}：${conv(t.note)}`).join('\n');
       }
     }
     window.postMessage({ source: SOURCE, kind: 'assist', payload: { enabled: true, heat: heatSpec, stats: statSpec, play: playSpec(heats) } }, window.location.origin);

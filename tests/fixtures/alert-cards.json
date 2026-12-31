@@ -104,6 +104,13 @@
    "At any time, you can exchange 1 <SHEEP> on your farmyard for either 1 <PIG>, 1 <VEGETABLE>, or 1 <STONE>."
   ]
  },
+ "B123_RoofBallaster": {
+  "zh": "屋頂加固工",
+  "type": "occupation",
+  "descEn": [
+   "When you play this card, you can immediately pay 1 <FOOD> to get 1 <STONE> for each room you have."
+  ]
+ },
  "B127_Seducer": {
   "zh": "騙子",
   "type": "occupation",
@@ -188,6 +195,13 @@
    "At any time, you can exchange 2/3/4 <CLAY> for 1/2/3 <STONE>."
   ]
  },
+ "B82_ValueAssets": {
+  "zh": "有價資產",
+  "type": "minor",
+  "descEn": [
+   "After each harvest, you can buy exactly one of the following goods: 1 <FOOD> <ARROW> 1 <WOOD>; 1 <FOOD> <ARROW> 1 <CLAY>; 2 <FOOD> <ARROW> 1 <REED>; 2 <FOOD> <ARROW> 1 <STONE>"
+  ]
+ },
  "B83_MuddyPuddles": {
   "zh": "泥濘水漥",
   "type": "minor",
@@ -244,6 +258,20 @@
    "Once you have 4 rooms, your house can hold 5 people."
   ]
  },
+ "C124_StoneImporter": {
+  "zh": "石材進口商",
+  "type": "occupation",
+  "descEn": [
+   "In the breeding phase of the 1st/2nd/3rd/4th/5th/6th harvest, you can use this card to buy exactly 2 <STONE> for 2/2/3/3/4/1 <FOOD>."
+  ]
+ },
+ "C126_Excavator": {
+  "zh": "挖掘工",
+  "type": "occupation",
+  "descEn": [
+   "Each time after you use the __Day Laborer__ action space, you get 1 additional <WOOD> and <CLAY>, and you can buy 1 <STONE> for 1 <FOOD>."
+  ]
+ },
  "C127_Lover": {
   "zh": "情聖",
   "type": "occupation",
@@ -270,6 +298,13 @@
   "type": "occupation",
   "descEn": [
    "When you play this card, you immediately get 1 <REED> and 1 <FOOD>. At any time, you can turn 1 <REED> into 2 <FOOD>."
+  ]
+ },
+ "C143_StoneBuyer": {
+  "zh": "石材批發商",
+  "type": "occupation",
+  "descEn": [
+   "When you play this card, you can immediately buy exactly 2 <STONE> for 1 <FOOD>. From the next round on, once per round, you can buy 1 <STONE> for 2 <FOOD>."
   ]
  },
  "C21_HeartofStone": {
@@ -319,6 +354,20 @@
   "type": "minor",
   "descEn": [
    "When you play this card, you can immediately buy exactly 1 <VEGETABLE> for 3 <FOOD>. At any time, you can discard 1 <VEGETABLE> on top of another <VEGETABLE> in a field to get 4 <FOOD>."
+  ]
+ },
+ "C80_RockyTerrain": {
+  "zh": "岩石地形",
+  "type": "minor",
+  "descEn": [
+   "Each time you plow a field (tile or card), you can also buy 1 <STONE> for 1 <FOOD>."
+  ]
+ },
+ "C82_HardwareStore": {
+  "zh": "五金行",
+  "type": "minor",
+  "descEn": [
+   "Each time after you use the __Day Laborer__ action space, you can pay 2 <FOOD> total to buy 1 <WOOD>, 1 <CLAY>, 1 <REED>, and 1 <STONE>."
   ]
  },
  "C85_DenBuilder": {
@@ -377,6 +426,13 @@
    "At any time, you can place a good from your supply on this card to get 1 <STONE>. You must place different goods on this card. (<FOOD> is also considered a good.)"
   ]
  },
+ "D125_ForestTrader": {
+  "zh": "林業商",
+  "type": "occupation",
+  "descEn": [
+   "Each time you use a wood or clay accumulation space, you can also buy exactly 1 building resource. <WOOD>, <CLAY>, and <REED> cost 1 <FOOD> each; <STONE> costs 2 food."
+  ]
+ },
  "D13_Trowel": {
   "zh": "小鏟子",
   "type": "minor",
@@ -431,6 +487,13 @@
   "type": "minor",
   "descEn": [
    "You can immediately take a __Renovation__ action."
+  ]
+ },
+ "D6_PetrifiedWood": {
+  "zh": "矽化木",
+  "type": "minor",
+  "descEn": [
+   "Immediately exchange up to 3 <WOOD> for 1 <STONE> each."
   ]
  },
  "D85_Reader": {
@@ -496,6 +559,16 @@
   "type": "minor",
   "descEn": [
    "At any time, you can renovate your clay house to a stone house without placing a person. (You must pay the normal renovation cost.)"
+  ]
+ },
+ "E142_Smuggler": {
+  "zh": "走私者",
+  "type": "occupation",
+  "descEn": [
+   "In the feeding phase of each harvest, you can exchange up to 2 goods as follows:",
+   "[<WOOD> <ARROW> <GRAIN>]",
+   "or",
+   "[<GRAIN> <ARROW> <STONE>]"
   ]
  },
  "E150_RockBeater": {

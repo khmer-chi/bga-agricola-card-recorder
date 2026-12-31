@@ -47,7 +47,7 @@ BGA（Board Game Arena）農家樂的瀏覽器擴充功能（Chrome MV3，另有
 
 ## 選牌輔助
 
-- **啟用條件**（inject.js `detectAssistMode`）：網址是 `/archive/`（重播的 iframe 是 `/archive/archive/frame.html`）或有 `gameui.archive_uuid` → 啟用；否則打 `/table/table/tableinfos.html?id=`（帶 `bgaConfig.requestToken`），`options['201'].value`：`2` 競技場 → 停用；`unranked == 1` 或 `201 == 1`（友好模式）→ 啟用；其他（計分局）→ 停用；失敗 → 停用。**排名賽不要放寬這個條件。**
+- **啟用條件**（inject.js `detectAssistMode`）：一律打 `/table/table/tableinfos.html?id=`（帶 `bgaConfig.requestToken`）。`status` 是 `finished` / `archive`（已結束）→ 啟用（重播）；進行中（`play`）**絕不當重播**，不看網址也不看 `gameui.archive_uuid`（2026-12-31 進行中的競技場曾因此沒停用），改看 `options['201'].value`：`2` 競技場 → 停用；`unranked == 1` 或 `201 == 1`（友好模式）→ 啟用；其他（計分局）→ 停用；失敗 → 停用。**排名賽不要放寬這個條件。**
 - 行動格：`gamedatas.cards` 是 `{ visible: [...], help: [...] }`，visible = 已在版圖上的，help = 還沒翻開的回合卡（`location: "turn_N"`），兩個加起來就是全部行動格（4 人局 30 個），由 inject.js `actionSpaces()` 讀出（`tests/inject-test.js` 有測）。DOM 元素 id 相同（`.action-card-holder`）。同名可能有兩個（`ActionLessons`、`ActionLessons4`）。熱度徽章 `z-index` 要大於 BGA `.action-card` 的 10，不然會被蓋住。
 - 熱度兩種模式（`assist.js` `computeHeat` 的 `scope`）：`now` 現況只算 `NOW_STATUSES`（對手 `played`、我 `minePlayed`、農場 `state` = 可自然生育；迫切生育是 `stateUrgent`，只進大局）；`all` 大局全算。content.js 兩種都算，版圖徽章用面板選的 `heatMode`（localStorage `agr-rec-heat`，預設 now）。
 - 卡片效果文字（英文 `desc`）用 `__Farmland__` 標行動格或動作；動作類的對應在 `assist.js` 的 `ALIASES`。
@@ -68,7 +68,7 @@ BGA（Board Game Arena）農家樂的瀏覽器擴充功能（Chrome MV3，另有
 
 ## 對手提醒
 
-- `src/alerts.js`（`globalThis.AgrAlerts`，不存在時 content.js 照舊）：人工整理的卡片清單 `CARDS` + 純計算；啟用條件用 content.js 的 `assistOn()`。新牌組要手動補清單，並更新 `tests/fixtures/alert-cards.json`（網站 `/cards` 的節錄，測試用來核對 id 與效果文字）。
+- `src/alerts.js`（`globalThis.AgrAlerts`，不存在時 content.js 照舊）：人工整理的卡片清單 `CARDS` + 純計算；放工人的卡分三種（使用者定義）：`cut` 插隊 = 馬上再放一個或一個工人連用兩格；`shared` 不怕佔 = 格子有人也能用，**不算插隊**；`extra` 多工人 = 多放一次但不是馬上連放。`stone: true` 的換資源卡標「換石頭」；啟用條件用 content.js 的 `assistOn()`。新牌組要手動補清單，並更新 `tests/fixtures/alert-cards.json`（網站 `/cards` 的節錄，測試用來核對 id 與效果文字）。
 - 欄位：`once` 打出就用完、`pending` 打出後才發生（只跳提示不列）、`until` 最後有用的回合、`house` / `rooms` 限制。石房不列翻修、5 個家人不列生人、打出木棚屋 / 壁爐架後不列翻修。
 - 跳提示的基準在 `createTracker`：第一次看到的不跳；卡片與空房間分開建基準（boardState 比快照晚到）；清除紀錄、換牌桌會重設；800ms 內的合併成一則。
 - 限制：提供住房的卡（木棚屋、雙層床…）只列卡，不會算進「空房間」。傳給下家的次要發展卡只算在第一個打出的人身上。
