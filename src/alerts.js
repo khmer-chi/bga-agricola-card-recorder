@@ -12,13 +12,15 @@
   //  stone   能換到 / 買到石頭（標「換石頭」：可以突然湊齊翻修材料）
   //  house   只有這種房子能用（Wood / Clay）；rooms 只有剛好幾間房能用。不符合就不列
   const CARDS = {
-    // ---- 翻修：不用去翻修格 ----
+    // ---- 翻修：不用去翻修格，或木房能直接翻成石房 ----
     D13_Trowel: { renovate: '隨時可翻修成石房，木屋也能直接翻，不用放工人' },
     E13_StoneHouseReconstruction: { renovate: '隨時可把磚房翻修成石房，不用放工人' },
     E87_MasterRenovator: { renovate: '第 7、9 回合工作階段結束時可翻修，不用放工人', until: 9 },
     D23_PioneeringSpirit: { renovate: '第 3–5 回合這張卡是他專用的翻修格', until: 5 },
     B128_Plumber: { renovate: '用「主要發展」（發展技術）格之後可以接著翻修' },
     B87_Cottager: { renovate: '用「臨時工」格時可以翻修（或蓋 1 間房）' },
+    A87_Conservator: { renovate: '去翻修時，木房可以直接翻成石房', house: 'Wood' },
+    C13_WoodSlideHammer: { renovate: '有 5 間木房時，第一次翻修可直接翻成石房，少付 2 石頭', house: 'Wood' },
     A13_RenovationCompany: { renovate: '打出時可以免建材翻修', once: true },
     B1_UpscaleLifestyle: { renovate: '打出時拿 5 黏土並可翻修', once: true },
     B88_EstablishedPerson: { renovate: '剛好 2 間房時，打出就免建材翻修', once: true, rooms: 2 },

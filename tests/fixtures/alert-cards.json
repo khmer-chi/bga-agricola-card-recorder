@@ -76,6 +76,13 @@
    "Exactly one clay or stone room in your house can hold an additional person if the room is adjacent to both a field and a pasture."
   ]
  },
+ "A87_Conservator": {
+  "zh": "管理員",
+  "type": "occupation",
+  "descEn": [
+   "You can renovate your wooden house directly to stone without renovating it to clay first."
+  ]
+ },
  "A92_AdoptiveParents": {
   "zh": "養父母",
   "type": "occupation",
@@ -298,6 +305,13 @@
   "type": "occupation",
   "descEn": [
    "When you play this card, you immediately get 1 <REED> and 1 <FOOD>. At any time, you can turn 1 <REED> into 2 <FOOD>."
+  ]
+ },
+ "C13_WoodSlideHammer": {
+  "zh": "木滑錘",
+  "type": "minor",
+  "descEn": [
+   "On your first renovation, if you have at least 5 wood rooms, you can renovate to stone directly and you get a discount of 2 <STONE> on the renovation cost."
   ]
  },
  "C143_StoneBuyer": {
