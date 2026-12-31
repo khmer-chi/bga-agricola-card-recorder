@@ -3,7 +3,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const { JSDOM } = require('jsdom');
-const R = require('../src/review.js');
+const R = { ...require('../src/review-log.js'), ...require('../src/review.js') };
 const L = require('../src/alerts.js');
 
 const src = (f) => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
@@ -13,6 +13,19 @@ const opts = {
   order: ['0', '1', '2', '3'], myId: '0', tagsFor: L.tagsFor,
   isStone: (id) => !!(L.CARDS[id] && L.CARDS[id].stone), isOnce: (id) => !!(L.CARDS[id] && L.CARDS[id].once),
 };
+
+// ---------- manifest：兩個 world 不能列同一個檔（Chrome 只注入一次），新檔要跟著進自動重載與 Firefox 打包 ----------
+const root = path.join(__dirname, '..');
+const scripts = (m) => JSON.parse(fs.readFileSync(path.join(root, m), 'utf8')).content_scripts;
+const worldFiles = (world) => scripts('manifest.json').filter((c) => c.world === world).flatMap((c) => c.js).map((f) => path.basename(f));
+for (const m of ['manifest.json', 'manifest.firefox.json']) {
+  const files = scripts(m).flatMap((c) => c.js);
+  assert.strictEqual(new Set(files).size, files.length, `${m}: 同一個檔列了兩次`);
+  for (const f of files) {
+    assert(src('background.js').includes(`'${f}'`), `background.js 少了 ${f}`);
+    assert(fs.readFileSync(path.join(root, 'scripts', 'build-firefox.sh'), 'utf8').includes(f), `build-firefox.sh 少了 ${f}`);
+  }
+}
 
 // ---------- extract：格式照真實重播 ----------
 let uid = 0;
@@ -74,8 +87,7 @@ const inject = async (status) => {
   const posted = [];
   w.addEventListener('message', (e) => posted.push(e.data));
   w.gameui = { game_name: 'agricola', table_id: 1, player_id: 1, archive_uuid: '999999', notifqueue: { dispatchNotification() {} }, gamedatas: { players: { 1: { id: 1, name: 'a', color: 'ff0000', no: 1 } }, playerorder: [1], playerCards: [], cards: {} } };
-  w.eval(src('review.js'));
-  w.eval(src('inject.js'));
+  for (const f of worldFiles('MAIN')) w.eval(src(f));
   await sleep(1200);
   w.close();
   return posted.filter((m) => m.kind === 'review');
@@ -89,7 +101,7 @@ const panel = async (mode, lang = 'tw') => {
   w.fetch = async (url) => ({ ok: true, json: async () => (/\/meta/.test(url) ? { dataVersion: 'v1' } : /\/play/.test(url) ? {} : { cards: [] }) });
   w.localStorage.setItem('agr-rec-lang', lang);
   w.postMessage = () => {};
-  for (const f of ['assist.js', 'alerts.js', 'review.js', 'content.js']) w.eval(src(f));
+  for (const f of worldFiles(undefined)) w.eval(src(f));
   const send = async (kind, payload) => {
     w.dispatchEvent(new w.MessageEvent('message', { source: w, data: { source: 'agr-rec', kind, payload } }));
     await sleep(60);

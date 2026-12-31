@@ -73,7 +73,8 @@ if (process.env.TRAVEL) {
 
 (async () => {
   for (const m of msgs) handler(m);
-  await new Promise((r) => setTimeout(r, 400));
+  // 存檔延遲 300ms 才寫；機器忙的時候固定等 400ms 會不夠，所以等到真的寫入（最多 10 秒）
+  for (let i = 0; i < 100 && !store['agr:r:' + ME]; i++) await new Promise((r) => setTimeout(r, 100));
   const html = body.innerHTML;
   const s = store['agr:r:' + ME];
   const r = require('./check-panel')(html, holder, s, null, { skipByGuess: !!process.env.WRONG });

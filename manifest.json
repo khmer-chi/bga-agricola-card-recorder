@@ -21,7 +21,7 @@
         "https://*.boardgamearena.com/*"
       ],
       "js": [
-        "src/review.js",
+        "src/review-log.js",
         "src/inject.js"
       ],
       "run_at": "document_idle",

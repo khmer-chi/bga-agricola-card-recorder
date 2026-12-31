@@ -68,9 +68,10 @@ BGA（Board Game Arena）農家樂的瀏覽器擴充功能（Chrome MV3，另有
 
 ## 賽後檢討
 
-- `src/review.js`（`AgrReview`）兩個 world 都載入：inject.js 用 `extract(g_gamelogs)` 濃縮成事件、送 `review`；content.js `reviewHtml` 用 `build` 算節奏對照、關鍵時刻、時間軸。
+- `src/review-log.js`（MAIN，`AgrReviewLog`）：inject.js 用 `extract(g_gamelogs)` 濃縮成事件、送 `review`。`src/review.js`（isolated，`AgrReview`）：content.js `reviewHtml` 用 `build` 算節奏對照、關鍵時刻、時間軸。
 - 兩道關卡：inject.js 只在 `detectAssistMode` 回 `replay`（BGA 說已結束）才送；content.js 也要 `assistMode.reason === 'replay'` 才畫。紀錄不是從第 1 回合開始就不做。
 - 紀錄格式（2026-12-31 實測）：`startNewTurn` `{round}`；`placeFarmer` `{card, player_id}`；`renovate` `{rooms: [{type: 'roomClay'}]}`；`growFamily` `{meeple}`；`construct` `{nb, rooms}`；`gainResources` `{resources, source}`、`exchange` `{resources, resources2, source}`，`source` 是**英文卡名**（所以事件留 `en` 來對）；重來的回合是 `clearTurn` `{notifIds}`，對應每筆的 `uid`。
+- **同一個檔不要同時列在 MAIN 和 isolated 兩組 content_scripts**：Chrome 同一頁只注入一次，後面那組會少載（2026-12-31 賽後檢討因此沒出現，jsdom 測不到）。`tests/review-test.js` 會檢查 manifest。
 - `tests/fixtures/review-arena.json` 是一場真實競技場的事件（玩家改成代號）。
 
 ## 對手提醒
